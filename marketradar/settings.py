@@ -117,3 +117,6 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# SerpApi
+SERPAPI_KEY = 'ef09f4eed66ba67d5a553e55591dc2848af4d3c3d3f48cbc07b801485c119e73'
