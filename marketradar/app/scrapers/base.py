@@ -21,10 +21,14 @@ class BaseScraper(abc.ABC):
         ...
 
     def run(self, query: str) -> tuple[list[ScrapedProduct], ScrapeReport]:
-        """Execute :meth:`scrape` and wrap the result in a ScrapeReport."""
+        """Execute :meth:`scrape`, normalise, filter, and wrap in a ScrapeReport."""
+        from marketradar.app.shared.normalizer import normalize_products
+        from marketradar.app.shared.filters import apply_filters
+
         start = time.perf_counter()
         try:
-            products = self.scrape(query)
+            raw_products = self.scrape(query)
+            products = apply_filters(normalize_products(raw_products))
             duration = time.perf_counter() - start
             report = ScrapeReport(
                 products_found=len(products),
