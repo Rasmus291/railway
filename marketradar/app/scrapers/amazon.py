@@ -11,7 +11,7 @@ class AmazonScraper(SerpApiBaseScraper):
     ENGINE = "amazon"
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
-        raw = self._search({"search_term": query, "amazon_domain": "amazon.de"})
+        raw = self._search({"k": query, "amazon_domain": "amazon.de"})
         results: list[ScrapedProduct] = []
 
         for item in raw.get("organic_results", []):
@@ -20,16 +20,17 @@ class AmazonScraper(SerpApiBaseScraper):
                     external_id=item.get("asin", ""),
                     name=item.get("title", ""),
                     url=item.get("link", ""),
-                    price=_parse_price(item.get("price", {}).get("raw")),
-                    currency=item.get("price", {}).get("currency", "EUR"),
-                    rating=_safe_float(item.get("rating")),
-                    review_count=_safe_int(
-                        item.get("reviews", {}).get("total_reviews")
+                    price=_parse_price(
+                        item.get("extracted_price", item.get("price"))
                     ),
-                    category=item.get("section", {}).get("title", ""),
+                    currency="EUR",
+                    rating=_safe_float(item.get("rating")),
+                    review_count=_safe_int(item.get("reviews")),
+                    category="",
                     extra_data={
                         "is_prime": item.get("is_prime", False),
                         "thumbnail": item.get("thumbnail", ""),
+                        "bought_last_month": item.get("bought_last_month", ""),
                     },
                 )
             )

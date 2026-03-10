@@ -1,4 +1,4 @@
-from django.db.models import Count
+from django.db.models import Avg, Count, Min, Max
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -16,6 +16,46 @@ class CompetitorViewSet(viewsets.ModelViewSet):
 
     queryset = Competitor.objects.annotate(product_count=Count("products"))
     serializer_class = CompetitorSerializer
+
+    @action(detail=True, methods=["get"])
+    def profile(self, request, pk=None):
+        """Aggregated competitor profile with pricing, rating, and category stats."""
+        competitor = self.get_object()
+        products = Product.objects.filter(competitor=competitor)
+
+        price_stats = products.aggregate(
+            avg_price=Avg("price"),
+            min_price=Min("price"),
+            max_price=Max("price"),
+        )
+        rating_stats = products.aggregate(
+            avg_rating=Avg("rating"),
+        )
+        categories = list(
+            products.values("category")
+            .annotate(count=Count("id"))
+            .order_by("-count")
+        )
+        last_scrape = (
+            ScrapeResult.objects.filter(competitor=competitor)
+            .order_by("-scraped_at")
+            .values("status", "scraped_at", "products_found")
+            .first()
+        )
+
+        return Response({
+            "competitor": {
+                "id": competitor.id,
+                "name": competitor.name,
+                "website_url": competitor.website_url,
+                "is_active": competitor.is_active,
+            },
+            "product_count": products.count(),
+            "pricing": price_stats,
+            "rating": rating_stats,
+            "categories": categories,
+            "last_scrape": last_scrape,
+        })
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
