@@ -10,22 +10,28 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load .env file
+load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-fldie*o8eazzg3lvg&6!b3#*0#1f*k4jsi$e$$ttpbse_xo7i7'
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-change-me')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [h for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h]
 
 
 # Application definition
@@ -119,4 +125,9 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 # SerpApi
-SERPAPI_KEY = 'ef09f4eed66ba67d5a553e55591dc2848af4d3c3d3f48cbc07b801485c119e73'
+SERPAPI_KEY = os.getenv('SERPAPI_KEY', '')
+
+# Scraper infrastructure
+SCRAPER_MAX_RETRIES = int(os.getenv('SCRAPER_MAX_RETRIES', '3'))
+SCRAPER_RETRY_DELAY = float(os.getenv('SCRAPER_RETRY_DELAY', '2.0'))
+SCRAPER_RATE_LIMIT_SECONDS = float(os.getenv('SCRAPER_RATE_LIMIT_SECONDS', '1.0'))

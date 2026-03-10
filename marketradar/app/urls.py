@@ -5,6 +5,7 @@ from .views import (
     CompetitorViewSet,
     ProductViewSet,
     ScrapeResultViewSet,
+    KPISnapshotViewSet,
     trigger_scrape,
     trigger_scrape_async,
     available_scrapers,
@@ -17,6 +18,7 @@ router = DefaultRouter()
 router.register(r"competitors", CompetitorViewSet, basename="competitor")
 router.register(r"products", ProductViewSet, basename="product")
 router.register(r"scrape-results", ScrapeResultViewSet, basename="scraperesult")
+router.register(r"kpi-snapshots", KPISnapshotViewSet, basename="kpisnapshot")
 
 urlpatterns = [
     path("", include(router.urls)),

@@ -3,11 +3,12 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from marketradar.app.models import Competitor, Product, ScrapeResult
+from marketradar.app.models import Competitor, Product, ScrapeResult, KPISnapshot
 from marketradar.app.serializers import (
     CompetitorSerializer,
     ProductSerializer,
     ScrapeResultSerializer,
+    KPISnapshotSerializer,
 )
 
 
@@ -99,3 +100,28 @@ class ScrapeResultViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ScrapeResultSerializer
     filterset_fields = ["competitor", "status"]
     ordering_fields = ["scraped_at", "duration_seconds"]
+
+
+class KPISnapshotViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read-only access to historical KPI snapshots."""
+
+    queryset = KPISnapshot.objects.select_related("competitor")
+    serializer_class = KPISnapshotSerializer
+    filterset_fields = ["competitor"]
+    ordering_fields = ["captured_at"]
+
+    @action(detail=False, methods=["get"])
+    def latest(self, request):
+        """Return the most recent snapshot per competitor."""
+        from django.db.models import Max, Subquery, OuterRef
+
+        latest_ids = (
+            KPISnapshot.objects.values("competitor")
+            .annotate(latest_id=Max("id"))
+            .values_list("latest_id", flat=True)
+        )
+        snapshots = KPISnapshot.objects.filter(id__in=latest_ids).select_related(
+            "competitor"
+        )
+        serializer = self.get_serializer(snapshots, many=True)
+        return Response(serializer.data)

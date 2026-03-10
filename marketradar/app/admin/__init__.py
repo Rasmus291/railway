@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from marketradar.app.models import Competitor, Product, ScrapeResult
+from marketradar.app.models import Competitor, Product, ScrapeResult, KPISnapshot
 
 
 @admin.register(Competitor)
@@ -29,3 +29,27 @@ class ScrapeResultAdmin(admin.ModelAdmin):
         "scraped_at",
     ]
     list_filter = ["status", "competitor"]
+
+
+@admin.register(KPISnapshot)
+class KPISnapshotAdmin(admin.ModelAdmin):
+    list_display = [
+        "competitor",
+        "product_count",
+        "avg_price",
+        "avg_rating",
+        "total_reviews",
+        "captured_at",
+    ]
+    list_filter = ["competitor"]
+    readonly_fields = [
+        "competitor",
+        "product_count",
+        "avg_price",
+        "min_price",
+        "max_price",
+        "avg_rating",
+        "total_reviews",
+        "scrape_result",
+        "captured_at",
+    ]
