@@ -1,0 +1,242 @@
+"""Standalone function-based API views."""
+
+from __future__ import annotations
+
+import threading
+from decimal import Decimal
+
+from django.db.models import Avg, Count, Min, Max
+from django.utils import timezone
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework import status
+
+from marketradar.app.models import Competitor, Product, ScrapeResult
+from marketradar.app.scrapers.registry import registry
+
+
+# ------------------------------------------------------------------
+# trigger_scrape  (synchronous)
+# ------------------------------------------------------------------
+
+@api_view(["POST"])
+def trigger_scrape(request):
+    """Run a scraper synchronously and persist results."""
+    scraper_key = request.data.get("scraper_key")
+    query = request.data.get("query", "")
+    competitor_id = request.data.get("competitor_id")
+
+    if not scraper_key or not competitor_id:
+        return Response(
+            {"error": "scraper_key and competitor_id are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        competitor = Competitor.objects.get(pk=competitor_id)
+    except Competitor.DoesNotExist:
+        return Response(
+            {"error": "Competitor not found."}, status=status.HTTP_404_NOT_FOUND
+        )
+
+    try:
+        scraper = registry.get_instance(scraper_key)
+    except KeyError:
+        return Response(
+            {"error": f"Unknown scraper_key: {scraper_key}"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    products, report = scraper.run(query)
+
+    # Persist scrape result
+    sr = ScrapeResult.objects.create(
+        competitor=competitor,
+        status="success" if report.success else "failed",
+        products_found=report.products_found,
+        duration_seconds=report.duration_seconds,
+        error_message=report.error_message,
+    )
+
+    # Upsert products
+    new_count = 0
+    updated_count = 0
+    for p in products:
+        _obj, created = Product.objects.update_or_create(
+            competitor=competitor,
+            external_id=p.external_id,
+            defaults={
+                "name": p.name,
+                "url": p.url,
+                "price": Decimal(str(p.price)) if p.price is not None else None,
+                "currency": p.currency,
+                "rating": Decimal(str(p.rating)) if p.rating is not None else None,
+                "review_count": p.review_count,
+                "category": p.category,
+                "extra_data": p.extra_data,
+                "last_seen_at": timezone.now(),
+            },
+        )
+        if created:
+            new_count += 1
+        else:
+            updated_count += 1
+
+    sr.products_new = new_count
+    sr.products_updated = updated_count
+    sr.save(update_fields=["products_new", "products_updated"])
+
+    return Response(
+        {
+            "scrape_result_id": sr.id,
+            "products_found": report.products_found,
+            "products_new": new_count,
+            "products_updated": updated_count,
+            "duration_seconds": report.duration_seconds,
+            "success": report.success,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# ------------------------------------------------------------------
+# trigger_scrape_async  (fire-and-forget in a thread)
+# ------------------------------------------------------------------
+
+@api_view(["POST"])
+def trigger_scrape_async(request):
+    """Kick off a scrape in a background thread and return immediately."""
+    scraper_key = request.data.get("scraper_key")
+    query = request.data.get("query", "")
+    competitor_id = request.data.get("competitor_id")
+
+    if not scraper_key or not competitor_id:
+        return Response(
+            {"error": "scraper_key and competitor_id are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        competitor = Competitor.objects.get(pk=competitor_id)
+    except Competitor.DoesNotExist:
+        return Response(
+            {"error": "Competitor not found."}, status=status.HTTP_404_NOT_FOUND
+        )
+
+    try:
+        registry.get(scraper_key)  # validate key exists
+    except KeyError:
+        return Response(
+            {"error": f"Unknown scraper_key: {scraper_key}"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    sr = ScrapeResult.objects.create(competitor=competitor, status="running")
+
+    def _run():
+        scraper = registry.get_instance(scraper_key)
+        products, report = scraper.run(query)
+        new_count = 0
+        updated_count = 0
+        for p in products:
+            _obj, created = Product.objects.update_or_create(
+                competitor=competitor,
+                external_id=p.external_id,
+                defaults={
+                    "name": p.name,
+                    "url": p.url,
+                    "price": Decimal(str(p.price)) if p.price is not None else None,
+                    "currency": p.currency,
+                    "rating": Decimal(str(p.rating)) if p.rating is not None else None,
+                    "review_count": p.review_count,
+                    "category": p.category,
+                    "extra_data": p.extra_data,
+                    "last_seen_at": timezone.now(),
+                },
+            )
+            if created:
+                new_count += 1
+            else:
+                updated_count += 1
+
+        sr.status = "success" if report.success else "failed"
+        sr.products_found = report.products_found
+        sr.products_new = new_count
+        sr.products_updated = updated_count
+        sr.duration_seconds = report.duration_seconds
+        sr.error_message = report.error_message
+        sr.save()
+
+    thread = threading.Thread(target=_run, daemon=True)
+    thread.start()
+
+    return Response(
+        {"scrape_result_id": sr.id, "status": "running"},
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+# ------------------------------------------------------------------
+# available_scrapers
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def available_scrapers(request):
+    """List all registered scraper keys and names."""
+    all_scrapers = registry.list_all()
+    data = [
+        {"key": key, "name": cls.SCRAPER_NAME}
+        for key, cls in all_scrapers.items()
+    ]
+    return Response(data)
+
+
+# ------------------------------------------------------------------
+# kpis
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def kpis(request):
+    """Return high-level KPIs across all products."""
+    data = {
+        "total_competitors": Competitor.objects.filter(is_active=True).count(),
+        "total_products": Product.objects.count(),
+        "total_scrapes": ScrapeResult.objects.count(),
+    }
+    agg = Product.objects.aggregate(
+        avg_price=Avg("price"),
+        min_price=Min("price"),
+        max_price=Max("price"),
+        avg_rating=Avg("rating"),
+    )
+    data.update(agg)
+    return Response(data)
+
+
+# ------------------------------------------------------------------
+# kpi_comparison
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def kpi_comparison(request):
+    """Return per-competitor KPIs for comparison."""
+    rows = (
+        Competitor.objects.filter(is_active=True)
+        .annotate(
+            product_count=Count("products"),
+            avg_price=Avg("products__price"),
+            avg_rating=Avg("products__rating"),
+        )
+        .values("id", "name", "product_count", "avg_price", "avg_rating")
+    )
+    return Response(list(rows))
+
+
+# ------------------------------------------------------------------
+# health
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def health(request):
+    """Simple health-check endpoint."""
+    return Response({"status": "ok"})
