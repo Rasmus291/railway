@@ -1,9 +1,27 @@
 from django.db import models
 
-class Products(models.Model):
-    id = models.IntegerField(primary_key=True)
-    name = models.CharField(max_length=255)
-    
+
+class Product(models.Model):
+    competitor = models.ForeignKey(
+        "app.Competitor",
+        on_delete=models.CASCADE,
+        related_name="products",
+    )
+    external_id = models.CharField(max_length=255)
+    name = models.CharField(max_length=500)
+    url = models.URLField(max_length=2000, blank=True, default="")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=10, default="EUR")
+    rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    review_count = models.IntegerField(null=True, blank=True)
+    category = models.CharField(max_length=255, blank=True, default="")
+    extra_data = models.JSONField(default=dict, blank=True)
+    first_seen_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-last_seen_at"]
+        unique_together = [("competitor", "external_id")]
 
     def __str__(self):
         return self.name

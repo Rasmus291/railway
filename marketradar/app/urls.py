@@ -1,0 +1,29 @@
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+
+from .views import (
+    CompetitorViewSet,
+    ProductViewSet,
+    ScrapeResultViewSet,
+    trigger_scrape,
+    trigger_scrape_async,
+    available_scrapers,
+    kpis,
+    kpi_comparison,
+    health,
+)
+
+router = DefaultRouter()
+router.register(r"competitors", CompetitorViewSet, basename="competitor")
+router.register(r"products", ProductViewSet, basename="product")
+router.register(r"scrape-results", ScrapeResultViewSet, basename="scraperesult")
+
+urlpatterns = [
+    path("", include(router.urls)),
+    path("scrape/", trigger_scrape, name="trigger-scrape"),
+    path("scrape/async/", trigger_scrape_async, name="trigger-scrape-async"),
+    path("scrapers/", available_scrapers, name="available-scrapers"),
+    path("kpis/", kpis, name="kpis"),
+    path("kpis/comparison/", kpi_comparison, name="kpi-comparison"),
+    path("health/", health, name="health"),
+]
