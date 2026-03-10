@@ -29,6 +29,7 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                         "source": item.get("source", ""),
                         "thumbnail": item.get("thumbnail", ""),
                     },
+                    raw_item=item,
                 )
             )
         return results

@@ -25,6 +25,12 @@ class DemoScraper(BaseScraper):
         results: list[ScrapedProduct] = []
         for ext_id, name, base_price in self._SAMPLE_PRODUCTS:
             noise = round(random.uniform(-2.0, 2.0), 2)
+            raw = {
+                "id": ext_id,
+                "name": name,
+                "base_price": base_price,
+                "query": query,
+            }
             results.append(
                 ScrapedProduct(
                     external_id=ext_id,
@@ -35,6 +41,7 @@ class DemoScraper(BaseScraper):
                     rating=round(random.uniform(3.5, 5.0), 1),
                     review_count=random.randint(10, 500),
                     category="Demo",
+                    raw_item=raw,
                 )
             )
         return results

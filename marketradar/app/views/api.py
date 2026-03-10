@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 
-from marketradar.app.models import Competitor, Product, ScrapeResult
+from marketradar.app.models import Competitor, Product, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
 
 
@@ -58,7 +58,16 @@ def trigger_scrape(request):
         error_message=report.error_message,
     )
 
-    # Upsert products
+    # Stage 1: Persist raw data
+    for p in products:
+        if p.raw_item:
+            RawScrapeData.objects.create(
+                scrape_result=sr,
+                external_id=p.external_id,
+                raw_data=p.raw_item,
+            )
+
+    # Stage 2: Upsert products
     new_count = 0
     updated_count = 0
     for p in products:
@@ -136,6 +145,17 @@ def trigger_scrape_async(request):
     def _run():
         scraper = registry.get_instance(scraper_key)
         products, report = scraper.run(query)
+
+        # Stage 1: Persist raw data
+        for p in products:
+            if p.raw_item:
+                RawScrapeData.objects.create(
+                    scrape_result=sr,
+                    external_id=p.external_id,
+                    raw_data=p.raw_item,
+                )
+
+        # Stage 2: Upsert products
         new_count = 0
         updated_count = 0
         for p in products:

@@ -16,6 +16,7 @@ class ScrapedProduct:
     review_count: int | None = None
     category: str = ""
     extra_data: dict = field(default_factory=dict)
+    raw_item: dict = field(default_factory=dict)
 
 
 @dataclass

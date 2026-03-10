@@ -41,6 +41,7 @@ def normalize_product(product: ScrapedProduct) -> ScrapedProduct:
         review_count=_positive_or_none(product.review_count),
         category=_clean_text(product.category),
         extra_data=product.extra_data,
+        raw_item=product.raw_item,
     )
 
 

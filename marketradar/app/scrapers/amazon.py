@@ -32,6 +32,7 @@ class AmazonScraper(SerpApiBaseScraper):
                         "thumbnail": item.get("thumbnail", ""),
                         "bought_last_month": item.get("bought_last_month", ""),
                     },
+                    raw_item=item,
                 )
             )
         return results
