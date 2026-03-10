@@ -19,3 +19,6 @@ db.sqlite3
 *.log
 staticfiles/
 media/
+
+# Stray log files in root (should go to progress_logs/)
+/[0-9][0-9]-[0-9][0-9]_*.md
