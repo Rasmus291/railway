@@ -17,15 +17,28 @@ logger = logging.getLogger(__name__)
 
 
 @receiver(post_save, sender="app.ScrapeResult")
-def create_kpi_snapshot_on_success(sender, instance, **kwargs):
-    """Create a KPISnapshot whenever a ScrapeResult finishes successfully."""
+def create_kpi_snapshot_on_success(sender, instance, created, **kwargs):
+    """Create a KPISnapshot whenever a ScrapeResult finishes successfully.
+
+    The snapshot is created only when products have been persisted, i.e.
+    when ``products_new`` or ``products_updated`` are > 0.  This avoids
+    capturing an empty snapshot on the initial ``ScrapeResult.create()``
+    call that happens *before* products are upserted.
+    """
     if instance.status != "success":
         return
 
+    # Only fire after products have been persisted (second save)
+    if created:
+        return  # first save — products not yet persisted
+
+    if not (instance.products_new or instance.products_updated):
+        return  # no product changes — skip
+
     from marketradar.app.models import KPISnapshot
 
-    # Avoid duplicate snapshots (e.g. if save() is called multiple times)
-    if hasattr(instance, "_kpi_snapshot_created"):
+    # Avoid duplicate snapshots if save() is called more than twice
+    if KPISnapshot.objects.filter(scrape_result=instance).exists():
         return
 
     try:
