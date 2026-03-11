@@ -211,7 +211,7 @@
     <button class="tab-btn" data-tab="pipeline">Pipeline</button>
     <button class="tab-btn" data-tab="data">Daten & Felder</button>
     <button class="tab-btn" data-tab="recent">Letzte Scrapes</button>
-    <button class="tab-btn" data-tab="competitors">Competitors</button>
+    <button class="tab-btn" data-tab="competitors">Platforms</button>
     <button class="tab-btn" data-tab="api-fields">API-Felder</button>
     <button class="tab-btn" data-tab="config">Konfiguration</button>
 </div>
@@ -280,9 +280,9 @@
         <div class="raw-data-preview" id="rawPreview">Keine Raw-Daten vorhanden.</div>
     </div>
     <div class="debug-section">
-        <h2>📦 Produkte pro Competitor</h2>
+        <h2>📦 Produkte pro Platform</h2>
         <table class="debug-table" id="productsByCompTable">
-            <thead><tr><th>Competitor</th><th>Produkte</th></tr></thead>
+            <thead><tr><th>Platform</th><th>Produkte</th></tr></thead>
             <tbody></tbody>
         </table>
     </div>
@@ -308,7 +308,7 @@
 <!-- ═══════════ TAB: Competitors ═══════════ -->
 <div class="tab-content" id="tab-competitors">
     <div class="debug-section">
-        <h2>🏢 Competitors</h2>
+        <h2>🏢 Platforms</h2>
         <table class="debug-table" id="competitorTable">
             <thead>
                 <tr>
@@ -448,7 +448,7 @@
             { n: fmtInt(ov.total_raw_records), l: 'Raw Records' },
             { n: fmtInt(ov.total_kpi_snapshots), l: 'KPI Snapshots' },
             { n: fmtInt(data.scrapers.length), l: 'Registrierte Scrapers' },
-            { n: fmtInt(data.competitors.length), l: 'Competitors' },
+            { n: fmtInt(data.platforms.length), l: 'Platforms' },
         ].map(s => `<div class="debug-stat debug-card"><div class="number">${s.n}</div><div class="label">${s.l}</div></div>`).join('');
 
         // Scrapes by status
@@ -477,7 +477,7 @@
             return;
         }
         container.innerHTML = data.scrapers.map(s => {
-            const statusClass = s.active_competitors.length ? 'active' : 'inactive';
+            const statusClass = s.active_platforms.length ? 'active' : 'inactive';
             const typeBadge = s.is_serpapi
                 ? '<span class="badge badge-serpapi">SerpAPI</span>'
                 : '<span class="badge badge-custom">Custom</span>';
@@ -492,7 +492,7 @@
                     <strong>Key:</strong> <code>${s.key}</code><br>
                     <strong>Engine:</strong> ${s.engine || '–'}<br>
                     <strong>Klasse:</strong> <code style="font-size:0.72rem;">${s.class}</code><br>
-                    <strong>Aktive Competitors:</strong> ${s.active_competitors.length ? s.active_competitors.join(', ') : '<em style="color:#999;">keine</em>'}<br>
+                    <strong>Aktive Platforms:</strong> ${s.active_platforms.length ? s.active_platforms.join(', ') : '<em style="color:#999;">keine</em>'}<br>
                     <strong>Scrapes:</strong> ${fmtInt(s.total_scrapes)} (✓ ${s.successful_scrapes} / ✗ ${s.failed_scrapes})<br>
                     <strong>Letzter Scrape:</strong> ${s.last_scrape_at ? fmtDate(s.last_scrape_at) + ' ' + statusBadge(s.last_scrape_status) : '–'}
                     ${successRate}
@@ -548,8 +548,8 @@
 
         // Products by competitor
         const pcTbody = document.querySelector('#productsByCompTable tbody');
-        pcTbody.innerHTML = (data.data_overview.products_by_competitor || []).map(r =>
-            `<tr><td>${r.competitor__name}</td><td>${fmtInt(r.count)}</td></tr>`
+        pcTbody.innerHTML = (data.data_overview.products_by_platform || []).map(r =>
+            `<tr><td>${r.platform__name}</td><td>${fmtInt(r.count)}</td></tr>`
         ).join('');
     }
 
@@ -558,7 +558,7 @@
         tbody.innerHTML = (data.recent_scrapes || []).map(s => `
             <tr>
                 <td>${s.id}</td>
-                <td>${s.competitor__name}</td>
+                <td>${s.platform__name}</td>
                 <td>${statusBadge(s.status)}</td>
                 <td>${fmtInt(s.products_found)}</td>
                 <td>${fmtInt(s.products_new)}</td>
@@ -572,7 +572,7 @@
 
     function renderCompetitors(data) {
         const tbody = document.querySelector('#competitorTable tbody');
-        tbody.innerHTML = (data.competitors || []).map(c => `
+        tbody.innerHTML = (data.platforms || []).map(c => `
             <tr>
                 <td><strong>${c.name}</strong></td>
                 <td><code>${c.scraper_key || '–'}</code></td>
@@ -581,7 +581,7 @@
                 <td>${fmtInt(c.scrape_count)}</td>
                 <td>${c.website_url ? '<a href="'+c.website_url+'" target="_blank" style="font-size:0.78rem;">↗</a>' : '–'}</td>
             </tr>
-        `).join('') || '<tr><td colspan="6" style="color:#999;">Keine Competitors.</td></tr>';
+        `).join('') || '<tr><td colspan="6" style="color:#999;">Keine Platforms.</td></tr>';
     }
 
     function renderConfig(data) {
@@ -607,7 +607,9 @@
                 renderConfig(data);
             })
             .catch(err => {
-                document.getElementById('loadingSpinner').innerHTML =
+                const spinner = document.getElementById('loadingSpinner');
+                spinner.style.display = 'block';
+                spinner.innerHTML =
                     '<span style="color:#d32f2f;">Fehler beim Laden: ' + err.message + '</span>';
             });
     }
