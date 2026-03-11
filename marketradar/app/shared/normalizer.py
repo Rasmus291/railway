@@ -35,6 +35,7 @@ def normalize_product(product: ScrapedProduct) -> ScrapedProduct:
         external_id=_clean_text(product.external_id),
         name=_clean_text(product.name),
         url=product.url.strip(),
+        seller_name=_clean_text(product.seller_name),
         price=_normalize_price(product.price),
         currency=_normalize_currency(product.currency),
         rating=_clamp_rating(product.rating),

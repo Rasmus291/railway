@@ -23,6 +23,7 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                     external_id=str(item.get("product_id", item.get("position", ""))),
                     name=item.get("title", ""),
                     url=item.get("link", ""),
+                    seller_name=item.get("source", ""),
                     price=_parse_price(item.get("extracted_price")),
                     currency=item.get("currency", "EUR"),
                     rating=_safe_float(item.get("rating")),
@@ -31,7 +32,6 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                     rank=_safe_int(item.get("position")),
                     rank_category="Google Shopping",
                     extra_data={
-                        "source": item.get("source", ""),
                         "thumbnail": item.get("thumbnail", ""),
                     },
                     raw_item=item,
