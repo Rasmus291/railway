@@ -135,6 +135,68 @@
         d.textContent = s;
         return d.innerHTML;
     }
+
+    // Quick Scrape handler
+    document.getElementById('quick-scrape-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var statusDiv = document.getElementById('qs-status');
+        var btn = document.getElementById('qs-btn');
+        var payload = {
+            target_url: document.getElementById('qs-url').value,
+            query: document.getElementById('qs-keyword').value,
+            page_limit: document.getElementById('qs-pages').value,
+        };
+
+        btn.disabled = true;
+        btn.textContent = '⏳ Scrape läuft…';
+        statusDiv.innerHTML = '<p style="color:var(--lavita-blue);">Firecrawl + SerpApi werden abgefragt…</p>';
+
+        fetch('/api/quick-scrape/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify(payload)
+        }).then(function(r) { return r.json().then(function(d) { return {ok: r.ok, data: d}; }); })
+        .then(function(res) {
+            btn.disabled = false;
+            btn.textContent = '🔍 Scrape starten';
+
+            if (res.ok) {
+                var d = res.data;
+                var k = d.kpis || {};
+                statusDiv.innerHTML =
+                    '<div class="dashboard-card" style="border-left:4px solid #28a745;">' +
+                    '<h3 style="color:#28a745;">✓ Scrape abgeschlossen</h3>' +
+                    '<p><strong>Plattform:</strong> ' + esc(d.platform_name || '') + ' (ID ' + d.platform_id + ')</p>' +
+                    '<p><strong>Produkte gefunden:</strong> ' + d.products_found +
+                    ' | <strong>Neu:</strong> ' + d.products_new +
+                    ' | <strong>Aktualisiert:</strong> ' + d.products_updated + '</p>' +
+                    '<p><strong>Dauer:</strong> ' + parseFloat(d.duration_seconds).toFixed(2) + 's</p>' +
+                    '<h4 style="margin-top:0.75rem;">KPIs für ' + esc(k.platform_name || '') + '</h4>' +
+                    '<p><strong>Produkte gesamt:</strong> ' + (k.total_products ?? '–') +
+                    ' | <strong>Scrape-Läufe:</strong> ' + (k.total_scrapes ?? '–') + '</p>' +
+                    '<p><strong>Ø Preis:</strong> ' + (k.avg_price != null ? parseFloat(k.avg_price).toFixed(2) + ' €' : '–') +
+                    ' | <strong>Min:</strong> ' + (k.min_price != null ? parseFloat(k.min_price).toFixed(2) + ' €' : '–') +
+                    ' | <strong>Max:</strong> ' + (k.max_price != null ? parseFloat(k.max_price).toFixed(2) + ' €' : '–') + '</p>' +
+                    '<p><strong>Ø Bewertung:</strong> ' + (k.avg_rating != null ? '★ ' + parseFloat(k.avg_rating).toFixed(1) : '–') + '</p>' +
+                    '</div>';
+            } else {
+                statusDiv.innerHTML =
+                    '<div class="dashboard-card" style="border-left:4px solid #dc3545;">' +
+                    '<h3 style="color:#dc3545;">✗ Fehler</h3>' +
+                    '<p>' + esc(res.data.error || JSON.stringify(res.data)) + '</p>' +
+                    '</div>';
+            }
+        }).catch(function() {
+            btn.disabled = false;
+            btn.textContent = '🔍 Scrape starten';
+            statusDiv.innerHTML = '<p style="color:#dc3545;">Netzwerkfehler</p>';
+        });
+    });
+
+    function getCookie(name) {
+        var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
+        return v ? decodeURIComponent(v[2]) : '';
+    }
 })();
 </script>
 {% endblock %}

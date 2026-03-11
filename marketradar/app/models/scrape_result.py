@@ -12,6 +12,7 @@ class ScrapeResult(models.Model):
         "app.Platform",
         on_delete=models.CASCADE,
         related_name="scrape_results",
+        db_column="competitor_id",  # legacy column from Competitor → Platform rename
     )
     status = models.CharField(
         max_length=20,

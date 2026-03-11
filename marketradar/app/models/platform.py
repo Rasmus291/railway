@@ -12,6 +12,7 @@ class Platform(models.Model):
 
     class Meta:
         ordering = ["name"]
+        db_table = "app_competitor"  # legacy table name from Competitor → Platform rename
 
     def __str__(self):
         return self.name

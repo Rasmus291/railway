@@ -27,12 +27,108 @@ from marketradar.app.shared.filters import _filters as registered_filters
 
 
 # ------------------------------------------------------------------
+# API fields reference data (static, rendered server-side in the tab)
+# ------------------------------------------------------------------
+
+def _field(api_field, maps_to, ftype, category, description):
+    return {
+        "api_field": api_field,
+        "maps_to": maps_to,
+        "type": ftype,
+        "category": category,
+        "description": description,
+    }
+
+
+_PROVIDERS = [
+    {
+        "name": "Amazon DE",
+        "icon": "\U0001f6d2",
+        "engine": "amazon",
+        "scraper_key": "amazon_de",
+        "results_key": "organic_results",
+        "fields": [
+            _field("asin", "external_id", "str", "core", "Amazon Standard Identification Number"),
+            _field("title", "name", "str", "core", "Produktname"),
+            _field("link", "url", "str", "core", "Produkt-URL auf Amazon"),
+            _field("extracted_price / price", "price", "float", "core", "Produktpreis; extracted_price bevorzugt"),
+            _field("rating", "rating", "float", "core", "Durchschnittliche Kundenbewertung (0-5)"),
+            _field("reviews", "review_count", "int", "core", "Anzahl Kundenbewertungen"),
+            _field("position", "rank", "int", "core", "Position im Suchergebnis"),
+            _field("best_sellers_rank", "rank_category (Kategorie)", "list/dict", "core", "Bestseller-Rang + Kategorie"),
+            _field("is_prime", "extra_data.is_prime", "bool", "extra", "Prime-Versand verfuegbar"),
+            _field("thumbnail", "extra_data.thumbnail", "str", "extra", "Vorschaubild-URL"),
+            _field("bought_last_month", "extra_data.bought_last_month", "str", "extra", "Kaeufe im letzten Monat (Text)"),
+            _field("global_rating", "extra_data.bsr (Fallback)", "str", "extra", "Globaler Rating-Wert (Fallback fuer BSR)"),
+            _field("currency", "(hardcoded EUR)", "str", "meta", "Immer EUR fuer amazon.de"),
+            _field("availability", "---", "str", "meta", "Verfuegbarkeitsstatus (raw vorhanden, nicht gemappt)"),
+            _field("sponsored", "---", "bool", "meta", "Gesponsert-Flag (raw vorhanden, nicht gemappt)"),
+            _field("amazons_choice", "---", "dict", "meta", "Amazon's-Choice-Badge (raw vorhanden, nicht gemappt)"),
+            _field("deal", "---", "dict", "meta", "Deal/Coupon-Info (raw vorhanden, nicht gemappt)"),
+        ],
+    },
+    {
+        "name": "eBay DE",
+        "icon": "\U0001f3f7\ufe0f",
+        "engine": "ebay",
+        "scraper_key": "ebay_de",
+        "results_key": "organic_results",
+        "fields": [
+            _field("product_id", "external_id", "str", "core", "eBay-Produkt-ID"),
+            _field("title", "name", "str", "core", "Produktname / Titel"),
+            _field("link", "url", "str", "core", "Produkt-URL auf eBay"),
+            _field("price", "price", "dict/float", "core", "Preis (dict mit raw/extracted oder Range from/to)"),
+            _field("rating", "rating", "float", "core", "Durchschnittliche Bewertung"),
+            _field("reviews", "review_count", "int", "core", "Anzahl Bewertungen"),
+            _field("condition", "extra_data.condition", "str", "extra", "Zustand (Neu, Gebraucht, ...)"),
+            _field("thumbnail", "extra_data.thumbnail", "str", "extra", "Vorschaubild-URL"),
+            _field("shipping", "extra_data.shipping", "str/dict", "extra", "Versandinformationen (Text oder Objekt)"),
+            _field("extracted_quantity_sold", "extra_data.quantity_sold", "int", "extra", "Verkaufte Stueckzahl"),
+            _field("seller", "extra_data.seller", "dict", "extra", "Verkaeufer-Infos (Name, Bewertung, ...)"),
+            _field("sponsored", "extra_data.sponsored", "bool", "extra", "Gesponsert-Flag"),
+            _field("price.from / price.to", "---", "dict", "meta", "Preisspanne (bei Varianten)"),
+            _field("buy_it_now_price", "---", "dict", "meta", "Sofort-Kaufen-Preis (raw vorhanden, nicht gemappt)"),
+            _field("bid_count", "---", "int", "meta", "Anzahl Gebote (raw vorhanden, nicht gemappt)"),
+            _field("time_left", "---", "str", "meta", "Verbleibende Auktionszeit (raw vorhanden, nicht gemappt)"),
+        ],
+    },
+    {
+        "name": "Google Shopping",
+        "icon": "\U0001f50d",
+        "engine": "google_shopping",
+        "scraper_key": "google_shopping",
+        "results_key": "shopping_results",
+        "fields": [
+            _field("product_id / position", "external_id", "str/int", "core", "Google-Produkt-ID (Fallback: Position)"),
+            _field("title", "name", "str", "core", "Produktname"),
+            _field("link", "url", "str", "core", "Produkt-URL"),
+            _field("extracted_price", "price", "float", "core", "Extrahierter Preis"),
+            _field("currency", "currency", "str", "core", "Waehrung (Standard: EUR)"),
+            _field("rating", "rating", "float", "core", "Durchschnittliche Bewertung"),
+            _field("reviews", "review_count", "int", "core", "Anzahl Bewertungen"),
+            _field("snippet", "category", "str", "core", "Produktbeschreibung / Kategorie-Snippet"),
+            _field("position", "rank", "int", "core", "Position im Suchergebnis"),
+            _field("source", "extra_data.source", "str", "extra", "Haendler-/Quellname"),
+            _field("thumbnail", "extra_data.thumbnail", "str", "extra", "Vorschaubild-URL"),
+            _field("price", "---", "str", "meta", "Formatierter Preis-String (raw vorhanden, nicht gemappt)"),
+            _field("old_price", "---", "str", "meta", "Alter Preis / Streichpreis (raw vorhanden, nicht gemappt)"),
+            _field("delivery", "---", "str", "meta", "Lieferinformationen (raw vorhanden, nicht gemappt)"),
+            _field("badge", "---", "str", "meta", "Label/Badge z.B. Top-Qualitaet (raw vorhanden, nicht gemappt)"),
+        ],
+    },
+]
+
+
+# ------------------------------------------------------------------
 # HTML page view
 # ------------------------------------------------------------------
 
 def debug_panel_page(request):
     """Render the debug/admin panel page."""
-    return render(request, "app/debug_panel.html", {"active_page": "debug_panel"})
+    return render(request, "app/debug_panel.html", {
+        "active_page": "debug_panel",
+        "providers": _PROVIDERS,
+    })
 
 
 # ------------------------------------------------------------------
