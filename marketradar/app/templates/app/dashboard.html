@@ -7,6 +7,37 @@
 {% block content %}
 <h1>Marktüberblick</h1>
 
+<!-- Quick Scrape -->
+<div class="search-box" style="margin-bottom:2rem;">
+    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Quick Scrape – Website + Keyword</h3>
+    <form id="quick-scrape-form" style="display:flex;flex-direction:column;gap:0.75rem;">
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+            <div style="flex:2;min-width:250px;">
+                <label style="font-size:0.8rem;color:#666;">Website-URL *</label>
+                <input class="search-input" type="url" id="qs-url" placeholder="https://example-shop.de/produktseite" required style="width:100%;">
+            </div>
+            <div style="flex:1;min-width:180px;">
+                <label style="font-size:0.8rem;color:#666;">Keyword *</label>
+                <input class="search-input" type="text" id="qs-keyword" placeholder="z.B. Vitamin D3" required style="width:100%;">
+            </div>
+            <div style="flex:0 0 160px;">
+                <label style="font-size:0.8rem;color:#666;">Seitenumfang</label>
+                <select class="search-input" id="qs-pages" style="width:100%;">
+                    <option value="1">1 Seite</option>
+                    <option value="3" selected>3 Seiten</option>
+                    <option value="5">5 Seiten</option>
+                    <option value="10">10 Seiten</option>
+                    <option value="all">Alle</option>
+                </select>
+            </div>
+        </div>
+        <div>
+            <button type="submit" class="search-btn" id="qs-btn">🔍 Scrape starten</button>
+        </div>
+    </form>
+    <div id="qs-status" style="margin-top:1rem;"></div>
+</div>
+
 <!-- KPI Cards -->
 <div class="dashboard-grid" id="kpi-grid">
     <div class="dashboard-card">

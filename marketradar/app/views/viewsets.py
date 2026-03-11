@@ -3,10 +3,11 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from marketradar.app.models import Platform, Product, ScrapeResult, KPISnapshot
+from marketradar.app.models import Platform, Product, ProductSnapshot, ScrapeResult, KPISnapshot
 from marketradar.app.serializers import (
     PlatformSerializer,
     ProductSerializer,
+    ProductSnapshotSerializer,
     ScrapeResultSerializer,
     KPISnapshotSerializer,
 )
@@ -100,6 +101,27 @@ class ScrapeResultViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ScrapeResultSerializer
     filterset_fields = ["platform", "status"]
     ordering_fields = ["scraped_at", "duration_seconds"]
+
+
+class ProductSnapshotViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read-only access to product snapshots (historical tracking)."""
+
+    queryset = ProductSnapshot.objects.select_related("product", "product__platform")
+    serializer_class = ProductSnapshotSerializer
+    filterset_fields = ["product", "is_new", "price_changed", "rank_changed", "rating_changed"]
+    ordering_fields = ["captured_at"]
+    search_fields = ["product__name"]
+
+    @action(detail=False, methods=["get"])
+    def recent_changes(self, request):
+        """Return snapshots with any change (price, rank, or rating) or new products."""
+        from django.db.models import Q
+
+        qs = self.get_queryset().filter(
+            Q(is_new=True) | Q(price_changed=True) | Q(rank_changed=True) | Q(rating_changed=True)
+        ).order_by("-captured_at")[:100]
+        serializer = self.get_serializer(qs, many=True)
+        return Response(serializer.data)
 
 
 class KPISnapshotViewSet(viewsets.ReadOnlyModelViewSet):

@@ -1,4 +1,4 @@
-from .viewsets import PlatformViewSet, ProductViewSet, ScrapeResultViewSet, KPISnapshotViewSet
+from .viewsets import PlatformViewSet, ProductViewSet, ProductSnapshotViewSet, ScrapeResultViewSet, KPISnapshotViewSet
 from .api import (
     trigger_scrape,
     trigger_scrape_async,
@@ -6,6 +6,7 @@ from .api import (
     kpis,
     kpi_comparison,
     health,
+    quick_scrape,
 )
 from .pages import (
     dashboard,
@@ -20,6 +21,7 @@ from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — re
 __all__ = [
     "PlatformViewSet",
     "ProductViewSet",
+    "ProductSnapshotViewSet",
     "ScrapeResultViewSet",
     "KPISnapshotViewSet",
     "trigger_scrape",

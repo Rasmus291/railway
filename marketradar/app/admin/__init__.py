@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from marketradar.app.models import Brand, Platform, Product, ScrapeResult, KPISnapshot
+from marketradar.app.models import Brand, Platform, Product, ProductSnapshot, ScrapeResult, KPISnapshot
 
 
 @admin.register(Brand)
@@ -21,6 +21,24 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ["name", "platform", "brand", "seller_name", "price", "currency", "rating", "last_seen_at"]
     list_filter = ["platform", "currency", "category", "brand"]
     search_fields = ["name", "external_id", "seller_name"]
+
+
+@admin.register(ProductSnapshot)
+class ProductSnapshotAdmin(admin.ModelAdmin):
+    list_display = [
+        "product",
+        "is_new",
+        "price",
+        "price_changed",
+        "price_delta",
+        "rank",
+        "rank_changed",
+        "rank_delta",
+        "captured_at",
+    ]
+    list_filter = ["is_new", "price_changed", "rank_changed", "rating_changed"]
+    search_fields = ["product__name"]
+    raw_id_fields = ["product", "scrape_result"]
 
 
 @admin.register(ScrapeResult)

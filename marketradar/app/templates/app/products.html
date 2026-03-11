@@ -2,6 +2,19 @@
 {% block title %}Produkte – MarketRadar{% endblock %}
 
 {% block content %}
+<style>
+    .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:4px; vertical-align:middle; }
+    .badge-new { background:#28a745; color:#fff; }
+    .badge-price-up { background:#dc3545; color:#fff; }
+    .badge-price-down { background:#28a745; color:#fff; }
+    .badge-rank-up { background:#28a745; color:#fff; }
+    .badge-rank-down { background:#dc3545; color:#fff; }
+    .badge-updated { background:var(--lavita-blue); color:#fff; }
+    .change-indicator { font-size:0.75rem; display:block; margin-top:2px; }
+    .change-up { color:#dc3545; }
+    .change-down { color:#28a745; }
+</style>
+
 <h1>Produkte</h1>
 
 <!-- Filters -->
@@ -17,6 +30,14 @@
             <label style="font-size:0.8rem;color:#666;">Kategorie</label>
             <select class="search-input" id="filter-category" style="min-width:160px;">
                 <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Status</label>
+            <select class="search-input" id="filter-status" style="min-width:120px;">
+                <option value="">Alle</option>
+                <option value="new">Nur Neue</option>
+                <option value="changed">Preis geändert</option>
             </select>
         </div>
         <div>
@@ -38,10 +59,14 @@
 </div>
 
 <!-- Stats summary -->
-<div class="dashboard-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:1.5rem;" id="stats-grid">
+<div class="dashboard-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:1.5rem;" id="stats-grid">
     <div class="dashboard-card" style="text-align:center;">
         <h3>Gesamt</h3>
         <p style="font-size:1.5rem;font-weight:700;color:var(--lavita-orange);" id="stat-total">–</p>
+    </div>
+    <div class="dashboard-card" style="text-align:center;">
+        <h3>Neue (7 Tage)</h3>
+        <p style="font-size:1.5rem;font-weight:700;color:#28a745;" id="stat-new">–</p>
     </div>
     <div class="dashboard-card" style="text-align:center;">
         <h3>Ø Preis</h3>
@@ -62,17 +87,18 @@
     <thead>
         <tr>
             <th>#</th>
+            <th>Status</th>
             <th>Produkt</th>
             <th>Plattform</th>
+            <th>Verkäufer</th>
             <th>Preis</th>
             <th>Bewertung</th>
-            <th>Reviews</th>
             <th>Kategorie</th>
             <th>Zuletzt gesehen</th>
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="8" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="9" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -110,22 +136,30 @@
     });
 
     // Load stats
-    fetch('/api/products/stats/').then(r => r.json()).then(s => {
-        document.getElementById('stat-total').textContent = s.total ?? '–';
-        document.getElementById('stat-avg-price').textContent = s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–';
-        document.getElementById('stat-range').textContent = s.min_price != null
-            ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–';
-        document.getElementById('stat-rating').textContent = s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–';
-    });
+    function loadStats() {
+        fetch('/api/products/stats/').then(r => r.json()).then(s => {
+            document.getElementById('stat-total').textContent = s.total ?? '–';
+            document.getElementById('stat-avg-price').textContent = s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–';
+            document.getElementById('stat-range').textContent = s.min_price != null
+                ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–';
+            document.getElementById('stat-rating').textContent = s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–';
+        });
+        // Count new products (first_seen within 7 days)
+        fetch('/api/product-snapshots/?is_new=true&limit=1').then(r => r.json()).then(data => {
+            document.getElementById('stat-new').textContent = data.count ?? '–';
+        }).catch(() => { document.getElementById('stat-new').textContent = '–'; });
+    }
+    loadStats();
 
     window.loadProducts = function(url) {
         if (!url) {
             var params = new URLSearchParams();
-            var comp = document.getElementById('filter-platform').value;
+            var plat = document.getElementById('filter-platform').value;
             var cat = document.getElementById('filter-category').value;
             var search = document.getElementById('filter-search').value;
             var order = document.getElementById('filter-ordering').value;
-            if (comp) params.set('platform', comp);
+            var statusFilter = document.getElementById('filter-status').value;
+            if (plat) params.set('platform', plat);
             if (cat) params.set('category', cat);
             if (search) params.set('search', search);
             if (order) params.set('ordering', order);
@@ -135,9 +169,17 @@
         fetch(url).then(r => r.json()).then(data => {
             var rows = data.results || data;
             var tbody = document.getElementById('products-body');
+            var statusFilter = document.getElementById('filter-status').value;
+
+            // Client-side filter for new/changed status
+            if (statusFilter === 'new') {
+                rows = rows.filter(function(p) { return p.is_new; });
+            } else if (statusFilter === 'changed') {
+                rows = rows.filter(function(p) { return p.price_change != null; });
+            }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -145,15 +187,51 @@
             tbody.innerHTML = '';
             rows.forEach(function(p, i) {
                 var tr = document.createElement('tr');
+
+                // Build status badges
+                var badges = '';
+                if (p.is_new) {
+                    badges += '<span class="badge badge-new">NEU</span> ';
+                }
+                if (p.price_change) {
+                    var delta = parseFloat(p.price_change.price_delta);
+                    if (delta > 0) {
+                        badges += '<span class="badge badge-price-up">Preis ↑</span>';
+                    } else if (delta < 0) {
+                        badges += '<span class="badge badge-price-down">Preis ↓</span>';
+                    }
+                }
+                if (p.rank_change) {
+                    var rd = parseInt(p.rank_change.rank_delta);
+                    if (rd < 0) {
+                        badges += '<span class="badge badge-rank-up">Rank ↑</span>';
+                    } else if (rd > 0) {
+                        badges += '<span class="badge badge-rank-down">Rank ↓</span>';
+                    }
+                }
+                if (!badges && !p.is_new) badges = '<span style="color:#aaa;font-size:0.75rem;">—</span>';
+
+                // Price cell with change indicator
+                var priceCell = p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–';
+                if (p.price_change && p.price_change.price_delta) {
+                    var pd = parseFloat(p.price_change.price_delta);
+                    var cls = pd > 0 ? 'change-up' : 'change-down';
+                    var arrow = pd > 0 ? '▲' : '▼';
+                    priceCell += '<span class="change-indicator ' + cls + '">' +
+                        arrow + ' ' + Math.abs(pd).toFixed(2) + ' (vorher: ' +
+                        parseFloat(p.price_change.price_previous).toFixed(2) + ')</span>';
+                }
+
                 tr.innerHTML =
                     '<td>' + (i + 1) + '</td>' +
+                    '<td>' + badges + '</td>' +
                     '<td><strong>' + esc(p.name) + '</strong>' +
                         (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" style="font-size:0.75rem;color:var(--lavita-blue);">Link ↗</a>' : '') +
                     '</td>' +
                     '<td>' + esc(p.platform_name) + '</td>' +
-                    '<td>' + (p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–') + '</td>' +
+                    '<td>' + esc(p.seller_name || '–') + '</td>' +
+                    '<td>' + priceCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
-                    '<td>' + (p.review_count ?? '–') + '</td>' +
                     '<td>' + esc(p.category || '–') + '</td>' +
                     '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
                 tbody.appendChild(tr);
@@ -178,7 +256,7 @@
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="8" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="9" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 

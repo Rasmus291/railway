@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     PlatformViewSet,
     ProductViewSet,
+    ProductSnapshotViewSet,
     ScrapeResultViewSet,
     KPISnapshotViewSet,
     trigger_scrape,
@@ -12,11 +13,13 @@ from .views import (
     kpis,
     kpi_comparison,
     health,
+    quick_scrape,
 )
 
 router = DefaultRouter()
 router.register(r"platforms", PlatformViewSet, basename="platform")
 router.register(r"products", ProductViewSet, basename="product")
+router.register(r"product-snapshots", ProductSnapshotViewSet, basename="productsnapshot")
 router.register(r"scrape-results", ScrapeResultViewSet, basename="scraperesult")
 router.register(r"kpi-snapshots", KPISnapshotViewSet, basename="kpisnapshot")
 
@@ -28,4 +31,5 @@ urlpatterns = [
     path("kpis/", kpis, name="kpis"),
     path("kpis/comparison/", kpi_comparison, name="kpi-comparison"),
     path("health/", health, name="health"),
+    path("quick-scrape/", quick_scrape, name="quick-scrape"),
 ]
