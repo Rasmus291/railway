@@ -11,10 +11,13 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
     ENGINE = "google_shopping"
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
-        raw = self._search({"q": query, "gl": "de", "hl": "de"})
+        items = self._search_all_pages(
+            {"q": query, "gl": "de", "hl": "de"},
+            results_key="shopping_results",
+        )
         results: list[ScrapedProduct] = []
 
-        for item in raw.get("shopping_results", []):
+        for item in items:
             results.append(
                 ScrapedProduct(
                     external_id=str(item.get("product_id", item.get("position", ""))),

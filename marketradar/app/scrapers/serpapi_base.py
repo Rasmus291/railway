@@ -24,12 +24,17 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
     """
 
     ENGINE: str = ""
+    MAX_PAGES: int = 10  # maximum pages to fetch per scrape
 
     # ── class-level rate-limiter state (shared by all SerpApi scrapers) ──
     _rate_lock = threading.Lock()
     _last_call_ts: float = 0.0
 
     # ── configurable defaults ────────────────────────────────────────────
+    @staticmethod
+    def _max_pages() -> int:
+        return int(getattr(settings, "SCRAPER_MAX_PAGES", 10))
+
     @staticmethod
     def _max_retries() -> int:
         return int(getattr(settings, "SCRAPER_MAX_RETRIES", 3))
@@ -116,3 +121,70 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
 
         # Should not happen, but guard against it
         raise last_exc  # type: ignore[misc]
+
+    def _search_all_pages(self, params: dict, results_key: str) -> list[dict]:
+        """Fetch all pages of results from SerpApi.
+
+        Automatically paginates through all available pages using the
+        ``serpapi_pagination`` metadata returned by SerpApi.
+        Returns a flat list of raw result dicts from *results_key*.
+        """
+        all_items: list[dict] = []
+        page = 0
+        max_pages = self._max_pages()
+
+        while page < max_pages:
+            raw = self._search(params)
+            items = raw.get(results_key, [])
+            if not items:
+                break
+
+            # Assign position across pages if not set
+            offset = len(all_items)
+            for i, item in enumerate(items):
+                if "position" not in item:
+                    item["position"] = offset + i + 1
+            all_items.extend(items)
+
+            logger.info(
+                "Page %d: got %d items (total so far: %d, engine=%s)",
+                page + 1, len(items), len(all_items), self.ENGINE,
+            )
+
+            # Check for next page
+            pagination = raw.get("serpapi_pagination", {})
+            next_offset = pagination.get("next_page_token") or pagination.get("next")
+            if not next_offset:
+                # Try numeric offset approach
+                current_start = params.get("start", params.get("page", 0))
+                page_size = len(items)
+                if page_size == 0:
+                    break
+                next_start = (current_start or 0) + page_size
+                # If we got fewer items than expected, likely last page
+                if len(items) < 10:
+                    break
+                if "start" in params or self.ENGINE == "google_shopping":
+                    params["start"] = next_start
+                elif "page" in params or self.ENGINE == "amazon":
+                    params["page"] = (params.get("page", 1)) + 1
+                else:
+                    params["start"] = next_start
+            else:
+                # Parse next page URL params
+                if isinstance(next_offset, str) and "://" in next_offset:
+                    from urllib.parse import urlparse, parse_qs
+                    parsed = parse_qs(urlparse(next_offset).query)
+                    for key, val in parsed.items():
+                        if key != "api_key":
+                            params[key] = val[0]
+                else:
+                    params["start"] = next_offset
+
+            page += 1
+
+        logger.info(
+            "Pagination complete: %d total items across %d pages (engine=%s)",
+            len(all_items), page + 1, self.ENGINE,
+        )
+        return all_items

@@ -11,10 +11,13 @@ class AmazonScraper(SerpApiBaseScraper):
     ENGINE = "amazon"
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
-        raw = self._search({"k": query, "amazon_domain": "amazon.de"})
+        items = self._search_all_pages(
+            {"k": query, "amazon_domain": "amazon.de"},
+            results_key="organic_results",
+        )
         results: list[ScrapedProduct] = []
 
-        for item in raw.get("organic_results", []):
+        for item in items:
             results.append(
                 ScrapedProduct(
                     external_id=item.get("asin", ""),
