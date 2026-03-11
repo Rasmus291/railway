@@ -12,6 +12,7 @@ from .views import (
     kpis,
     kpi_comparison,
     health,
+    quick_scrape,
 )
 
 router = DefaultRouter()
@@ -28,4 +29,5 @@ urlpatterns = [
     path("kpis/", kpis, name="kpis"),
     path("kpis/comparison/", kpi_comparison, name="kpi-comparison"),
     path("health/", health, name="health"),
+    path("quick-scrape/", quick_scrape, name="quick-scrape"),
 ]

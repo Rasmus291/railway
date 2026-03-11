@@ -6,6 +6,7 @@ from .api import (
     kpis,
     kpi_comparison,
     health,
+    quick_scrape,
 )
 from .pages import (
     dashboard,

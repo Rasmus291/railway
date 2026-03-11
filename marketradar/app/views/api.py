@@ -299,3 +299,123 @@ def kpi_comparison(request):
 def health(request):
     """Simple health-check endpoint."""
     return Response({"status": "ok"})
+
+
+# ------------------------------------------------------------------
+# quick_scrape  (URL + keyword → firecrawl_site, auto-platform)
+# ------------------------------------------------------------------
+
+@api_view(["POST"])
+def quick_scrape(request):
+    """Scrape any URL+keyword via firecrawl_site. Platform is resolved automatically."""
+    from urllib.parse import urlparse
+
+    target_url = (request.data.get("target_url") or "").strip()
+    query = (request.data.get("query") or "").strip()
+    page_limit = request.data.get("page_limit")
+
+    if not target_url or not query:
+        return Response(
+            {"error": "target_url and query (keyword) are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    parsed = urlparse(target_url)
+    if not parsed.netloc:
+        return Response(
+            {"error": "target_url must be a valid absolute URL."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    domain = parsed.netloc.lower()
+
+    # Auto-find or create platform for this domain
+    platform, _created = Platform.objects.get_or_create(
+        website_url__icontains=domain,
+        defaults={
+            "name": domain,
+            "website_url": f"{parsed.scheme}://{domain}",
+            "scraper_key": "firecrawl_site",
+            "is_active": True,
+        },
+    )
+
+    scraper_key = "firecrawl_site"
+    try:
+        scraper = registry.get_instance(scraper_key)
+    except KeyError:
+        return Response(
+            {"error": "firecrawl_site scraper is not registered."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    if hasattr(scraper, "set_max_pages") and page_limit:
+        try:
+            scraper.set_max_pages(page_limit)
+        except Exception as exc:
+            return Response(
+                {"error": f"Invalid page_limit: {exc}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    products, report = scraper.run(query, target_url=target_url)
+
+    sr = ScrapeResult.objects.create(
+        platform=platform,
+        status="success" if report.success else "failed",
+        products_found=report.products_found,
+        duration_seconds=report.duration_seconds,
+        error_message=report.error_message,
+    )
+
+    for p in products:
+        if p.raw_item:
+            RawScrapeData.objects.create(
+                scrape_result=sr,
+                external_id=p.external_id,
+                raw_data=p.raw_item,
+            )
+
+    new_count = 0
+    updated_count = 0
+    for p in products:
+        _obj, created = Product.objects.update_or_create(
+            platform=platform,
+            external_id=p.external_id,
+            defaults={
+                "name": p.name,
+                "url": p.url,
+                "price": Decimal(str(p.price)) if p.price is not None else None,
+                "currency": p.currency,
+                "rating": Decimal(str(p.rating)) if p.rating is not None else None,
+                "review_count": p.review_count,
+                "category": p.category,
+                "rank": p.rank,
+                "rank_category": p.rank_category,
+                "extra_data": p.extra_data,
+                "last_seen_at": timezone.now(),
+            },
+        )
+        if created:
+            new_count += 1
+        else:
+            updated_count += 1
+
+    sr.products_new = new_count
+    sr.products_updated = updated_count
+    sr.save(update_fields=["products_new", "products_updated"])
+
+    return Response(
+        {
+            "scrape_result_id": sr.id,
+            "platform_id": platform.id,
+            "platform_name": platform.name,
+            "products_found": report.products_found,
+            "products_new": new_count,
+            "products_updated": updated_count,
+            "duration_seconds": report.duration_seconds,
+            "success": report.success,
+            "kpis": _standard_platform_kpis(platform),
+        },
+        status=status.HTTP_201_CREATED,
+    )
