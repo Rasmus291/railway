@@ -98,13 +98,14 @@
             <th>Plattform</th>
             <th>Verkäufer</th>
             <th>Preis</th>
+            <th>Preisänderung</th>
             <th>Bewertung</th>
             <th>Kategorie</th>
             <th>Zuletzt gesehen</th>
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="9" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="10" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -200,7 +201,7 @@
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -232,15 +233,23 @@
                 }
                 if (!badges && !p.is_new) badges = '<span style="color:#aaa;font-size:0.75rem;">—</span>';
 
-                // Price cell with change indicator
+                // Price cell (plain)
                 var priceCell = p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–';
-                if (p.price_change && p.price_change.price_delta) {
+
+                // Price change cell
+                var changeCell = '–';
+                if (p.price_change && p.price_change.price_delta != null) {
                     var pd = parseFloat(p.price_change.price_delta);
-                    var cls = pd > 0 ? 'change-up' : 'change-down';
-                    var arrow = pd > 0 ? '▲' : '▼';
-                    priceCell += '<span class="change-indicator ' + cls + '">' +
-                        arrow + ' ' + Math.abs(pd).toFixed(2) + ' (vorher: ' +
-                        parseFloat(p.price_change.price_previous).toFixed(2) + ')</span>';
+                    var prev = parseFloat(p.price_change.price_previous);
+                    if (pd > 0) {
+                        changeCell = '<span style="color:#dc3545;font-weight:600;">▲ +' + pd.toFixed(2) + ' €</span>' +
+                            '<br><span style="font-size:0.75rem;color:#888;">vorher: ' + prev.toFixed(2) + ' €</span>';
+                    } else if (pd < 0) {
+                        changeCell = '<span style="color:#28a745;font-weight:600;">▼ ' + pd.toFixed(2) + ' €</span>' +
+                            '<br><span style="font-size:0.75rem;color:#888;">vorher: ' + prev.toFixed(2) + ' €</span>';
+                    } else {
+                        changeCell = '<span style="color:#888;">±0</span>';
+                    }
                 }
 
                 tr.innerHTML =
@@ -252,6 +261,7 @@
                     '<td>' + esc(p.platform_name) + '</td>' +
                     '<td>' + esc(p.seller_name || '–') + '</td>' +
                     '<td>' + priceCell + '</td>' +
+                    '<td>' + changeCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
                     '<td>' + esc(p.category || '–') + '</td>' +
                     '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
@@ -277,7 +287,7 @@
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="9" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="10" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 
