@@ -1,4 +1,3 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from marketradar.app.models import Product
@@ -40,9 +39,13 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "first_seen_at", "last_seen_at"]
 
     def get_is_new(self, obj):
-        """Product is 'new' if first seen within the last 7 days."""
-        cutoff = timezone.now() - timezone.timedelta(days=7)
-        return obj.first_seen_at >= cutoff if obj.first_seen_at else False
+        """Product is 'new' if its most recent snapshot marked it as new."""
+        latest = (
+            obj.snapshots.order_by("-captured_at")
+            .values("is_new")
+            .first()
+        )
+        return latest["is_new"] if latest else False
 
     def get_price_change(self, obj):
         """Return latest price change info.
