@@ -33,10 +33,12 @@ class AmazonScraper(SerpApiBaseScraper):
                     category="",
                     rank=_safe_int(item.get("position")),
                     rank_category=_extract_bsr_category(item),
+                    exact_sales=None,
+                    min_sales=_parse_bought_last_month(item.get("bought_last_month", "")),
                     extra_data={
                         "is_prime": item.get("is_prime", False),
                         "thumbnail": item.get("thumbnail", ""),
-                        "bought_last_month": item.get("bought_last_month", ""),
+                        "bought_last_month_raw": item.get("bought_last_month", ""),
                         "bsr": item.get("best_sellers_rank", item.get("global_rating", "")),
                     },
                     raw_item=item,
@@ -79,6 +81,21 @@ def _extract_bsr_category(item: dict) -> str:
     if isinstance(bsr, dict):
         return bsr.get("category", "")
     return ""
+
+
+def _parse_bought_last_month(value) -> int | None:
+    """Parse Amazon 'bought_last_month' string like '1K+ bought in past month' to int."""
+    if not value:
+        return None
+    text = str(value).lower().replace(",", "").replace(".", "").strip()
+    import re
+    match = re.search(r"(\d+)\s*k\+?", text)
+    if match:
+        return int(match.group(1)) * 1000
+    match = re.search(r"(\d+)", text)
+    if match:
+        return int(match.group(1))
+    return None
 
 
 # Self-register

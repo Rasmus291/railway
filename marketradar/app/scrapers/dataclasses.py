@@ -18,6 +18,9 @@ class ScrapedProduct:
     category: str = ""
     rank: int | None = None
     rank_category: str = ""
+    exact_sales: int | None = None
+    min_sales: int | None = None
+    estimated_sales: int | None = None
     extra_data: dict = field(default_factory=dict)
     raw_item: dict = field(default_factory=dict)
 

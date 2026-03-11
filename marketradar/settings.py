@@ -138,3 +138,19 @@ SCRAPER_RETRY_DELAY = float(os.getenv('SCRAPER_RETRY_DELAY', '2.0'))
 SCRAPER_RATE_LIMIT_SECONDS = float(os.getenv('SCRAPER_RATE_LIMIT_SECONDS', '1.0'))
 SCRAPER_MAX_PAGES = int(os.getenv('SCRAPER_MAX_PAGES', '10'))
 SCRAPER_HARD_MAX_PAGES = int(os.getenv('SCRAPER_HARD_MAX_PAGES', '50'))
+
+# Sales estimation defaults (override via settings or .env)
+SALES_ESTIMATION_DEFAULT_FACTOR = float(os.getenv('SALES_ESTIMATION_DEFAULT_FACTOR', '20'))
+SALES_ESTIMATION_CATEGORY_FACTORS = {
+    # Books
+    "buch": 10, "bücher": 10, "book": 10, "ebook": 10,
+    # Electronics
+    "elektronik": 15, "electronic": 15, "computer": 15,
+    "handy": 15, "phone": 15, "laptop": 15, "tablet": 15,
+    # Supplements / Health
+    "nahrungsergänzung": 25, "supplement": 25, "vitamin": 25,
+    "mineral": 25, "protein": 25, "kapsel": 25, "tablette": 25,
+    "pulver": 25, "konzentrat": 25, "flüssig": 25,
+    # Fashion
+    "mode": 30, "kleidung": 30, "fashion": 30, "schuhe": 30, "shoes": 30,
+}

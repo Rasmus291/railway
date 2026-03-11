@@ -28,11 +28,11 @@ class EbayScraper(SerpApiBaseScraper):
                     category="",
                     rank=None,
                     rank_category="",
+                    exact_sales=_safe_int(item.get("extracted_quantity_sold")),
                     extra_data={
                         "condition": item.get("condition", ""),
                         "thumbnail": item.get("thumbnail", ""),
                         "shipping": _shipping_text(item.get("shipping")),
-                        "quantity_sold": item.get("extracted_quantity_sold"),
                         "sponsored": item.get("sponsored", False),
                     },
                     raw_item=item,

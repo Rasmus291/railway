@@ -58,6 +58,12 @@
                 <option value="price">Preis ↑</option>
                 <option value="-rating">Bewertung ↓</option>
                 <option value="rating">Bewertung ↑</option>
+                <option value="-review_count">Bewertungen ↓</option>
+                <option value="-rank">Rank ↓</option>
+                <option value="rank">Rank ↑</option>
+                <option value="-exact_sales">Genaue Verkäufe ↓</option>
+                <option value="-min_sales">Mind. verkauft ↓</option>
+                <option value="-estimated_sales">Geschätzte Verkäufe ↓</option>
             </select>
         </div>
         <button class="search-btn" onclick="loadProducts()">Filtern</button>
@@ -95,16 +101,22 @@
             <th>#</th>
             <th>Status</th>
             <th>Produkt</th>
+            <th>Eigen-ID</th>
             <th>Plattform</th>
             <th>Verkäufer</th>
             <th>Preis</th>
             <th>Bewertung</th>
+            <th>Anz. Bewertungen</th>
+            <th>Rank / BSR</th>
+            <th>Mind. verkauft</th>
+            <th>Genaue Verkäufe</th>
+            <th>Geschätzte Verkäufe</th>
             <th>Kategorie</th>
             <th>Zuletzt gesehen</th>
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="9" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="15" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -200,7 +212,7 @@
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -249,10 +261,16 @@
                     '<td><strong>' + esc(p.name) + '</strong>' +
                         (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" style="font-size:0.75rem;color:var(--lavita-blue);">Link ↗</a>' : '') +
                     '</td>' +
+                    '<td style="font-size:0.8rem;">' + esc(p.canonical_id || p.external_id || '–') + '</td>' +
                     '<td>' + esc(p.platform_name) + '</td>' +
                     '<td>' + esc(p.seller_name || '–') + '</td>' +
                     '<td>' + priceCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
+                    '<td>' + (p.review_count != null ? p.review_count.toLocaleString('de-DE') : '–') + '</td>' +
+                    '<td>' + (p.rank != null ? p.rank + (p.rank_category ? ' <span style="font-size:0.7rem;color:#888;">(' + esc(p.rank_category) + ')</span>' : '') : '–') + '</td>' +
+                    '<td>' + (p.min_sales != null ? p.min_sales.toLocaleString('de-DE') + '+' : '–') + '</td>' +
+                    '<td>' + (p.exact_sales != null ? p.exact_sales.toLocaleString('de-DE') : '–') + '</td>' +
+                    '<td>' + (p.estimated_sales != null ? p.estimated_sales.toLocaleString('de-DE') : '–') + '</td>' +
                     '<td>' + esc(p.category || '–') + '</td>' +
                     '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
                 tbody.appendChild(tr);
@@ -277,7 +295,7 @@
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="9" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="15" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 

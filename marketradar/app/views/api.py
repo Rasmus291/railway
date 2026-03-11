@@ -13,6 +13,7 @@ from rest_framework import status
 
 from marketradar.app.models import Platform, Product, ProductSnapshot, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
+from marketradar.app.shared.sales_estimator import estimate_sales_for_product
 
 
 def _standard_platform_kpis(platform: Platform) -> dict:
@@ -114,6 +115,9 @@ def trigger_scrape(request):
                 "category": p.category,
                 "rank": p.rank,
                 "rank_category": p.rank_category,
+                "exact_sales": p.exact_sales,
+                "min_sales": p.min_sales,
+                "estimated_sales": p.estimated_sales,
                 "extra_data": p.extra_data,
                 "last_seen_at": timezone.now(),
             },
@@ -122,6 +126,12 @@ def trigger_scrape(request):
             new_count += 1
         else:
             updated_count += 1
+
+        # Estimate sales from review data
+        est = estimate_sales_for_product(_obj)
+        if est is not None:
+            _obj.estimated_sales = est
+            _obj.save(update_fields=["estimated_sales"])
 
         # Stage 3: Historical snapshot
         ProductSnapshot.create_from_scrape(
@@ -216,6 +226,9 @@ def trigger_scrape_async(request):
                     "category": p.category,
                     "rank": p.rank,
                     "rank_category": p.rank_category,
+                    "exact_sales": p.exact_sales,
+                    "min_sales": p.min_sales,
+                    "estimated_sales": p.estimated_sales,
                     "extra_data": p.extra_data,
                     "last_seen_at": timezone.now(),
                 },
@@ -224,6 +237,12 @@ def trigger_scrape_async(request):
                 new_count += 1
             else:
                 updated_count += 1
+
+            # Estimate sales from review data
+            est = estimate_sales_for_product(_obj)
+            if est is not None:
+                _obj.estimated_sales = est
+                _obj.save(update_fields=["estimated_sales"])
 
             # Stage 3: Historical snapshot
             ProductSnapshot.create_from_scrape(
@@ -397,6 +416,7 @@ def quick_scrape(request):
             defaults={
                 "name": p.name,
                 "url": p.url,
+                "seller_name": p.seller_name or "",
                 "price": Decimal(str(p.price)) if p.price is not None else None,
                 "currency": p.currency,
                 "rating": Decimal(str(p.rating)) if p.rating is not None else None,
@@ -404,6 +424,9 @@ def quick_scrape(request):
                 "category": p.category,
                 "rank": p.rank,
                 "rank_category": p.rank_category,
+                "exact_sales": p.exact_sales,
+                "min_sales": p.min_sales,
+                "estimated_sales": p.estimated_sales,
                 "extra_data": p.extra_data,
                 "last_seen_at": timezone.now(),
             },
@@ -412,6 +435,12 @@ def quick_scrape(request):
             new_count += 1
         else:
             updated_count += 1
+
+        # Estimate sales from review data
+        est = estimate_sales_for_product(_obj)
+        if est is not None:
+            _obj.estimated_sales = est
+            _obj.save(update_fields=["estimated_sales"])
 
     sr.products_new = new_count
     sr.products_updated = updated_count
