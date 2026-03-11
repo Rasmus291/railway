@@ -1,0 +1,171 @@
+{% extends "app/base.html" %}
+{% block title %}KPI-Snapshots – MarketRadar{% endblock %}
+
+{% block content %}
+<h1>KPI-Snapshots</h1>
+
+<!-- Latest Snapshots -->
+<h2 style="margin-bottom:1rem;">Aktuelle Werte (je Competitor)</h2>
+<div class="dashboard-grid" id="latest-grid">
+    <div class="dashboard-card card-wide">
+        <p style="text-align:center;color:#888;">Lade neueste Snapshots…</p>
+    </div>
+</div>
+
+<!-- Filters -->
+<h2 style="margin-top:2rem;margin-bottom:1rem;">Alle Snapshots</h2>
+<div class="search-box" style="margin-bottom:1.5rem;">
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Competitor</label>
+            <select class="search-input" id="filter-competitor" style="min-width:160px;">
+                <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Sortierung</label>
+            <select class="search-input" id="filter-ordering">
+                <option value="-captured_at">Neueste zuerst</option>
+                <option value="captured_at">Älteste zuerst</option>
+            </select>
+        </div>
+        <button class="search-btn" onclick="loadSnapshots()">Filtern</button>
+    </div>
+</div>
+
+<!-- Snapshots Table -->
+<table class="rankings-table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Competitor</th>
+            <th>Produkte</th>
+            <th>Ø Preis</th>
+            <th>Min Preis</th>
+            <th>Max Preis</th>
+            <th>Ø Bewertung</th>
+            <th>Reviews gesamt</th>
+            <th>Erfasst am</th>
+        </tr>
+    </thead>
+    <tbody id="snapshots-body">
+        <tr><td colspan="9" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+    </tbody>
+</table>
+
+<!-- Pagination -->
+<div style="display:flex;gap:0.5rem;margin-top:1rem;justify-content:center;" id="pagination"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    // Load competitors for filter
+    fetch('/api/competitors/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('filter-competitor');
+        (data.results || data).forEach(function(c) {
+            var o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = c.name;
+            sel.appendChild(o);
+        });
+    });
+
+    // Load latest snapshots
+    fetch('/api/kpi-snapshots/latest/').then(r => r.json()).then(snaps => {
+        var grid = document.getElementById('latest-grid');
+        grid.innerHTML = '';
+
+        if (!snaps.length) {
+            grid.innerHTML = '<div class="dashboard-card card-wide"><p style="text-align:center;color:#888;">Keine Snapshots vorhanden</p></div>';
+            return;
+        }
+
+        snaps.forEach(function(s) {
+            var card = document.createElement('div');
+            card.className = 'dashboard-card';
+            card.innerHTML =
+                '<h3>' + esc(s.competitor_name || 'Competitor #' + s.competitor) + '</h3>' +
+                '<p><strong>Produkte:</strong> ' + s.product_count + '</p>' +
+                '<p><strong>Ø Preis:</strong> ' + (s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–') + '</p>' +
+                '<p><strong>Preisspanne:</strong> ' +
+                    (s.min_price != null ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–') + '</p>' +
+                '<p><strong>Ø Bewertung:</strong> ' + (s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–') + '</p>' +
+                '<p><strong>Reviews:</strong> ' + (s.total_reviews ?? 0) + '</p>' +
+                '<p style="font-size:0.75rem;color:#888;margin-top:0.5rem;">Erfasst: ' + new Date(s.captured_at).toLocaleString('de-DE') + '</p>';
+            grid.appendChild(card);
+        });
+    }).catch(() => {
+        document.getElementById('latest-grid').innerHTML =
+            '<div class="dashboard-card card-wide"><p style="color:red;">Fehler beim Laden</p></div>';
+    });
+
+    // Load all snapshots
+    window.loadSnapshots = function(url) {
+        if (!url) {
+            var params = new URLSearchParams();
+            var comp = document.getElementById('filter-competitor').value;
+            var order = document.getElementById('filter-ordering').value;
+            if (comp) params.set('competitor', comp);
+            if (order) params.set('ordering', order);
+            url = '/api/kpi-snapshots/?' + params.toString();
+        }
+
+        fetch(url).then(r => r.json()).then(data => {
+            var rows = data.results || data;
+            var tbody = document.getElementById('snapshots-body');
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;">Keine Snapshots</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(function(s) {
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                    '<td>' + s.id + '</td>' +
+                    '<td><strong>' + esc(s.competitor_name || s.competitor) + '</strong></td>' +
+                    '<td>' + s.product_count + '</td>' +
+                    '<td>' + (s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–') + '</td>' +
+                    '<td>' + (s.min_price != null ? parseFloat(s.min_price).toFixed(2) + ' €' : '–') + '</td>' +
+                    '<td>' + (s.max_price != null ? parseFloat(s.max_price).toFixed(2) + ' €' : '–') + '</td>' +
+                    '<td>' + (s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–') + '</td>' +
+                    '<td>' + (s.total_reviews ?? 0) + '</td>' +
+                    '<td>' + new Date(s.captured_at).toLocaleString('de-DE') + '</td>';
+                tbody.appendChild(tr);
+            });
+
+            // Pagination
+            var pag = document.getElementById('pagination');
+            pag.innerHTML = '';
+            if (data.previous) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = '← Zurück';
+                btn.onclick = function() { loadSnapshots(data.previous); };
+                pag.appendChild(btn);
+            }
+            if (data.next) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = 'Weiter →';
+                btn.onclick = function() { loadSnapshots(data.next); };
+                pag.appendChild(btn);
+            }
+        }).catch(() => {
+            document.getElementById('snapshots-body').innerHTML =
+                '<tr><td colspan="9" style="color:red;">Fehler beim Laden</td></tr>';
+        });
+    };
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s || '';
+        return d.innerHTML;
+    }
+
+    loadSnapshots();
+})();
+</script>
+{% endblock %}

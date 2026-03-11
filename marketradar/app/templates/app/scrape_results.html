@@ -1,0 +1,145 @@
+{% extends "app/base.html" %}
+{% block title %}Scrape-Ergebnisse – MarketRadar{% endblock %}
+
+{% block content %}
+<h1>Scrape-Ergebnisse</h1>
+
+<!-- Filters -->
+<div class="search-box" style="margin-bottom:1.5rem;">
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Competitor</label>
+            <select class="search-input" id="filter-competitor" style="min-width:160px;">
+                <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Status</label>
+            <select class="search-input" id="filter-status" style="min-width:120px;">
+                <option value="">Alle</option>
+                <option value="success">Success</option>
+                <option value="failed">Failed</option>
+                <option value="running">Running</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Sortierung</label>
+            <select class="search-input" id="filter-ordering">
+                <option value="-scraped_at">Neueste zuerst</option>
+                <option value="scraped_at">Älteste zuerst</option>
+                <option value="-duration_seconds">Längste Dauer</option>
+            </select>
+        </div>
+        <button class="search-btn" onclick="loadResults()">Filtern</button>
+    </div>
+</div>
+
+<!-- Results Table -->
+<table class="rankings-table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Competitor</th>
+            <th>Status</th>
+            <th>Gefunden</th>
+            <th>Neu</th>
+            <th>Aktualisiert</th>
+            <th>Dauer</th>
+            <th>Zeitpunkt</th>
+            <th>Fehler</th>
+        </tr>
+    </thead>
+    <tbody id="results-body">
+        <tr><td colspan="9" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+    </tbody>
+</table>
+
+<!-- Pagination -->
+<div style="display:flex;gap:0.5rem;margin-top:1rem;justify-content:center;" id="pagination"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    // Load competitors for filter
+    fetch('/api/competitors/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('filter-competitor');
+        (data.results || data).forEach(function(c) {
+            var o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = c.name;
+            sel.appendChild(o);
+        });
+    });
+
+    window.loadResults = function(url) {
+        if (!url) {
+            var params = new URLSearchParams();
+            var comp = document.getElementById('filter-competitor').value;
+            var stat = document.getElementById('filter-status').value;
+            var order = document.getElementById('filter-ordering').value;
+            if (comp) params.set('competitor', comp);
+            if (stat) params.set('status', stat);
+            if (order) params.set('ordering', order);
+            url = '/api/scrape-results/?' + params.toString();
+        }
+
+        fetch(url).then(r => r.json()).then(data => {
+            var rows = data.results || data;
+            var tbody = document.getElementById('results-body');
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;">Keine Ergebnisse</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(function(sr) {
+                var statusColor = sr.status === 'success' ? '#28a745' : sr.status === 'failed' ? '#dc3545' : '#ffc107';
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                    '<td>' + sr.id + '</td>' +
+                    '<td>' + esc(sr.competitor_name || sr.competitor) + '</td>' +
+                    '<td><span style="color:' + statusColor + ';font-weight:600;">' + esc(sr.status) + '</span></td>' +
+                    '<td>' + sr.products_found + '</td>' +
+                    '<td>' + sr.products_new + '</td>' +
+                    '<td>' + sr.products_updated + '</td>' +
+                    '<td>' + (sr.duration_seconds != null ? parseFloat(sr.duration_seconds).toFixed(2) + 's' : '–') + '</td>' +
+                    '<td>' + new Date(sr.scraped_at).toLocaleString('de-DE') + '</td>' +
+                    '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(sr.error_message || '') + '">' + esc(sr.error_message || '–') + '</td>';
+                tbody.appendChild(tr);
+            });
+
+            // Pagination
+            var pag = document.getElementById('pagination');
+            pag.innerHTML = '';
+            if (data.previous) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = '← Zurück';
+                btn.onclick = function() { loadResults(data.previous); };
+                pag.appendChild(btn);
+            }
+            if (data.next) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = 'Weiter →';
+                btn.onclick = function() { loadResults(data.next); };
+                pag.appendChild(btn);
+            }
+        }).catch(() => {
+            document.getElementById('results-body').innerHTML =
+                '<tr><td colspan="9" style="color:red;">Fehler beim Laden</td></tr>';
+        });
+    };
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s || '';
+        return d.innerHTML;
+    }
+
+    loadResults();
+})();
+</script>
+{% endblock %}

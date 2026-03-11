@@ -1,0 +1,106 @@
+{% extends "app/base.html" %}
+{% block title %}Dashboard – MarketRadar{% endblock %}
+
+{% block content %}
+<h1>Marktüberblick</h1>
+
+<!-- KPI Cards -->
+<div class="dashboard-grid" id="kpi-grid">
+    <div class="dashboard-card">
+        <h3>Aktive Competitors</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-competitors">–</p>
+    </div>
+    <div class="dashboard-card">
+        <h3>Gesamte Produkte</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-products">–</p>
+    </div>
+    <div class="dashboard-card">
+        <h3>Scrape-Durchläufe</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-scrapes">–</p>
+    </div>
+    <div class="dashboard-card">
+        <h3>Ø Preis</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-avg-price">–</p>
+    </div>
+    <div class="dashboard-card">
+        <h3>Min / Max Preis</h3>
+        <p style="font-size:1.5rem;font-weight:600;" id="kpi-price-range">–</p>
+    </div>
+    <div class="dashboard-card">
+        <h3>Ø Bewertung</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-avg-rating">–</p>
+    </div>
+</div>
+
+<!-- Competitor Comparison -->
+<h2 style="margin-bottom:1rem;">Competitor-Vergleich</h2>
+<table class="rankings-table" id="comparison-table">
+    <thead>
+        <tr>
+            <th>Competitor</th>
+            <th>Produkte</th>
+            <th>Ø Preis</th>
+            <th>Ø Bewertung</th>
+        </tr>
+    </thead>
+    <tbody id="comparison-body">
+        <tr><td colspan="4" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+    </tbody>
+</table>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    // Load KPIs
+    fetch('/api/kpis/')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('kpi-competitors').textContent = data.total_competitors ?? '–';
+            document.getElementById('kpi-products').textContent = data.total_products ?? '–';
+            document.getElementById('kpi-scrapes').textContent = data.total_scrapes ?? '–';
+            document.getElementById('kpi-avg-price').textContent = data.avg_price != null
+                ? parseFloat(data.avg_price).toFixed(2) + ' €' : '–';
+            document.getElementById('kpi-price-range').textContent = data.min_price != null
+                ? parseFloat(data.min_price).toFixed(2) + ' € – ' + parseFloat(data.max_price).toFixed(2) + ' €'
+                : '–';
+            document.getElementById('kpi-avg-rating').textContent = data.avg_rating != null
+                ? '★ ' + parseFloat(data.avg_rating).toFixed(1) : '–';
+        })
+        .catch(() => {
+            document.getElementById('kpi-competitors').textContent = 'Fehler';
+        });
+
+    // Load comparison
+    fetch('/api/kpis/comparison/')
+        .then(r => r.json())
+        .then(rows => {
+            var tbody = document.getElementById('comparison-body');
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888;">Keine Daten vorhanden</td></tr>';
+                return;
+            }
+            tbody.innerHTML = '';
+            rows.forEach(function(row) {
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                    '<td><strong>' + esc(row.name) + '</strong></td>' +
+                    '<td>' + (row.product_count ?? 0) + '</td>' +
+                    '<td>' + (row.avg_price != null ? parseFloat(row.avg_price).toFixed(2) + ' €' : '–') + '</td>' +
+                    '<td>' + (row.avg_rating != null ? '★ ' + parseFloat(row.avg_rating).toFixed(1) : '–') + '</td>';
+                tbody.appendChild(tr);
+            });
+        })
+        .catch(() => {
+            document.getElementById('comparison-body').innerHTML =
+                '<tr><td colspan="4" style="color:red;">Fehler beim Laden</td></tr>';
+        });
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+})();
+</script>
+{% endblock %}

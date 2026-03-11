@@ -1,0 +1,39 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MarketRadar{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+        <span class="sidebar-title">MarketRadar</span>
+        <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+    </div>
+    <a href="{% url 'page-dashboard' %}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
+    <a href="{% url 'page-competitors' %}" class="sidebar-link {% if active_page == 'competitors' %}active{% endif %}">🏢 Competitors</a>
+    <a href="{% url 'page-products' %}" class="sidebar-link {% if active_page == 'products' %}active{% endif %}">📦 Produkte</a>
+    <a href="{% url 'page-scrape' %}" class="sidebar-link {% if active_page == 'scrape' %}active{% endif %}">🔍 Scrape starten</a>
+    <a href="{% url 'page-scrape-results' %}" class="sidebar-link {% if active_page == 'scrape_results' %}active{% endif %}">📋 Scrape-Ergebnisse</a>
+    <a href="{% url 'page-kpi-snapshots' %}" class="sidebar-link {% if active_page == 'kpi_snapshots' %}active{% endif %}">📈 KPI-Snapshots</a>
+</nav>
+
+<!-- Main Content -->
+<div class="main-content">
+    {% block content %}{% endblock %}
+</div>
+
+<!-- Scroll to top -->
+<button class="scroll-top-btn" id="scrollTopBtn">↑</button>
+
+<script src="{% static 'js/sidebar.js' %}"></script>
+<script src="{% static 'js/scrolltop.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

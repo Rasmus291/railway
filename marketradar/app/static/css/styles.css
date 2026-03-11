@@ -1,0 +1,420 @@
+/* LaVita Brand Colors */
+:root {
+    --lavita-orange: #d07821;
+    --lavita-orange-bright: #e18713;
+    --lavita-copperfield: #e2802d;
+    --lavita-blue: #00497a;
+    --lavita-blue-light: #6691af;
+    --lavita-blue-muted: #83a5bc;
+    --lavita-blumine: #0f556d;
+    --lavita-blumine-dark: #01273e;
+    --lavita-blumine-extra-dark: #001a2a;
+    --lavita-calypso: #3a6b8c;
+    --lavita-breaker-bay: #538d8b;
+    --lavita-tide: #c2b8ae;
+    --lavita-tide-light: #e5e2de;
+    --lavita-bg-light: #f7f4f3;
+    --lavita-bg-light-alt: #f2f0ee;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--lavita-bg-light);
+    color: #222;
+    padding: 0;
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+    width: 240px;
+    min-height: 100vh;
+    background: var(--lavita-blumine-extra-dark);
+    padding: 1.5rem 1rem;
+    flex-shrink: 0;
+    transition: width 0.25s ease, padding 0.25s ease;
+    overflow: hidden;
+}
+
+.sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2rem;
+}
+
+.sidebar-title {
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 700;
+    padding: 0 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: opacity 0.2s ease;
+}
+
+.sidebar-toggle {
+    background: none;
+    border: none;
+    color: var(--lavita-blue-muted);
+    font-size: 1.3rem;
+    cursor: pointer;
+    padding: 0.25rem 0.4rem;
+    border-radius: 4px;
+    transition: background 0.15s, color 0.15s;
+    flex-shrink: 0;
+}
+
+.sidebar-toggle:hover {
+    background: rgba(102, 145, 175, 0.15);
+    color: #fff;
+}
+
+.sidebar-link {
+    display: block;
+    color: var(--lavita-blue-muted);
+    text-decoration: none;
+    padding: 0.55rem 0.75rem;
+    border-radius: 4px;
+    margin-bottom: 0.25rem;
+    font-size: 0.9rem;
+    transition: background 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.sidebar-link:hover {
+    background: rgba(102, 145, 175, 0.15);
+    color: #fff;
+}
+
+.sidebar-link.active {
+    background: var(--lavita-blue);
+    color: #fff;
+    font-weight: 600;
+    border-left: 3px solid var(--lavita-orange);
+}
+
+/* Collapsed sidebar */
+.sidebar.collapsed {
+    width: 56px;
+    padding: 1.5rem 0.5rem;
+}
+
+.sidebar.collapsed .sidebar-title {
+    opacity: 0;
+    width: 0;
+    padding: 0;
+}
+
+.sidebar.collapsed .sidebar-header {
+    justify-content: center;
+}
+
+.sidebar.collapsed .sidebar-link {
+    font-size: 0;
+    padding: 0.55rem 0.75rem;
+    text-align: center;
+}
+
+.sidebar.collapsed .sidebar-link::before {
+    font-size: 0.9rem;
+    content: "•";
+}
+
+.sidebar.collapsed .sidebar-link.active::before {
+    content: "•";
+}
+
+/* Main content */
+.main-content {
+    flex: 1;
+    padding: 2rem;
+    max-width: 1200px;
+}
+
+.placeholder-text {
+    color: #888;
+    font-size: 1rem;
+    margin-top: 0.5rem;
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+h1 {
+    margin-bottom: 1.5rem;
+    font-size: 1.6rem;
+    color: var(--lavita-blue);
+}
+
+h2 {
+    color: var(--lavita-blumine);
+}
+
+.rankings-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.rankings-table thead th {
+    background: var(--lavita-bg-light-alt);
+    text-align: left;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--lavita-blumine);
+    border-bottom: 2px solid var(--lavita-tide);
+}
+
+.rankings-table tbody td {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--lavita-tide-light);
+    font-size: 0.9rem;
+    vertical-align: top;
+}
+
+.rankings-table tbody tr:hover {
+    background: var(--lavita-tide-light);
+}
+
+/* Search page */
+.search-box {
+    background: #fff;
+    border-radius: 6px;
+    padding: 1.25rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    margin-bottom: 1.5rem;
+}
+
+.search-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.search-tab {
+    padding: 0.45rem 1.1rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #f5f5f5;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #555;
+    transition: all 0.15s;
+}
+
+.search-tab:hover {
+    background: #eee;
+}
+
+.search-tab.active {
+    background: var(--lavita-blue);
+    color: #fff;
+    border-color: var(--lavita-blue);
+    font-weight: 600;
+}
+
+.search-input-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.search-input {
+    flex: 1;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    outline: none;
+}
+
+.search-input:focus {
+    border-color: var(--lavita-blue);
+}
+
+.search-btn {
+    padding: 0.6rem 1.4rem;
+    background: var(--lavita-blue);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.search-btn:hover {
+    background: var(--lavita-calypso);
+}
+
+.results-info {
+    color: #888;
+    font-size: 0.85rem;
+    margin-bottom: 1rem;
+}
+
+.result-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    background: #fff;
+    padding: 0.85rem 1rem;
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.07);
+    margin-bottom: 0.5rem;
+}
+
+.result-rank {
+    font-weight: 700;
+    color: var(--lavita-orange);
+    min-width: 2rem;
+    font-size: 0.95rem;
+}
+
+.result-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 0.2rem;
+}
+
+.result-meta {
+    color: #888;
+    font-size: 0.8rem;
+}
+
+/* Dashboard / Marktüberblick */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.dashboard-card {
+    background: #fff;
+    border-radius: 6px;
+    padding: 1.25rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    border: 1px solid var(--lavita-tide-light);
+}
+
+.dashboard-card h3 {
+    font-size: 0.95rem;
+    margin-bottom: 0.75rem;
+    color: var(--lavita-blue);
+}
+
+.card-wide {
+    grid-column: span 2;
+}
+
+.card-wide canvas {
+    max-height: 200px;
+}
+
+/* Watchlist */
+.watchlist {
+    list-style: none;
+}
+
+.watchlist-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--lavita-tide-light);
+    font-size: 0.9rem;
+}
+
+.watchlist-item:last-child {
+    border-bottom: none;
+}
+
+.watchlist-tag {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 3px;
+    font-weight: 600;
+}
+
+.tag-warn {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.tag-new {
+    background: #d4edda;
+    color: #155724;
+}
+
+.tag-neutral {
+    background: #e2e3e5;
+    color: #383d41;
+}
+
+/* Top performers list */
+.top-list {
+    padding-left: 1.25rem;
+    font-size: 0.9rem;
+}
+
+.top-list li {
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--lavita-tide-light);
+}
+
+.top-list li:last-child {
+    border-bottom: none;
+}
+
+.top-meta {
+    color: #888;
+    font-size: 0.8rem;
+    margin-top: 0.1rem;
+}
+
+/* Scroll to top button */
+.scroll-top-btn {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--lavita-blue);
+    color: #fff;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s, visibility 0.25s, background 0.15s;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.scroll-top-btn.visible {
+    opacity: 1;
+    visibility: visible;
+}
+
+.scroll-top-btn:hover {
+    background: var(--lavita-calypso);
+}

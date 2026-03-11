@@ -7,6 +7,14 @@ from .api import (
     kpi_comparison,
     health,
 )
+from .pages import (
+    dashboard,
+    competitors,
+    products,
+    scrape,
+    scrape_results,
+    kpi_snapshots,
+)
 
 __all__ = [
     "CompetitorViewSet",
@@ -19,4 +27,10 @@ __all__ = [
     "kpis",
     "kpi_comparison",
     "health",
+    "dashboard",
+    "competitors",
+    "products",
+    "scrape",
+    "scrape_results",
+    "kpi_snapshots",
 ]

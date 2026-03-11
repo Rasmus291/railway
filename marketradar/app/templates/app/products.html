@@ -1,0 +1,194 @@
+{% extends "app/base.html" %}
+{% block title %}Produkte – MarketRadar{% endblock %}
+
+{% block content %}
+<h1>Produkte</h1>
+
+<!-- Filters -->
+<div class="search-box" style="margin-bottom:1.5rem;">
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Competitor</label>
+            <select class="search-input" id="filter-competitor" style="min-width:160px;">
+                <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Kategorie</label>
+            <select class="search-input" id="filter-category" style="min-width:160px;">
+                <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Suche</label>
+            <input class="search-input" type="text" id="filter-search" placeholder="Produktname…">
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Sortierung</label>
+            <select class="search-input" id="filter-ordering">
+                <option value="-last_seen_at">Zuletzt gesehen</option>
+                <option value="-price">Preis ↓</option>
+                <option value="price">Preis ↑</option>
+                <option value="-rating">Bewertung ↓</option>
+                <option value="rating">Bewertung ↑</option>
+            </select>
+        </div>
+        <button class="search-btn" onclick="loadProducts()">Filtern</button>
+    </div>
+</div>
+
+<!-- Stats summary -->
+<div class="dashboard-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:1.5rem;" id="stats-grid">
+    <div class="dashboard-card" style="text-align:center;">
+        <h3>Gesamt</h3>
+        <p style="font-size:1.5rem;font-weight:700;color:var(--lavita-orange);" id="stat-total">–</p>
+    </div>
+    <div class="dashboard-card" style="text-align:center;">
+        <h3>Ø Preis</h3>
+        <p style="font-size:1.5rem;font-weight:700;" id="stat-avg-price">–</p>
+    </div>
+    <div class="dashboard-card" style="text-align:center;">
+        <h3>Min / Max</h3>
+        <p style="font-size:1.2rem;font-weight:600;" id="stat-range">–</p>
+    </div>
+    <div class="dashboard-card" style="text-align:center;">
+        <h3>Ø Bewertung</h3>
+        <p style="font-size:1.5rem;font-weight:700;" id="stat-rating">–</p>
+    </div>
+</div>
+
+<!-- Product Table -->
+<table class="rankings-table">
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>Produkt</th>
+            <th>Competitor</th>
+            <th>Preis</th>
+            <th>Bewertung</th>
+            <th>Reviews</th>
+            <th>Kategorie</th>
+            <th>Zuletzt gesehen</th>
+        </tr>
+    </thead>
+    <tbody id="products-body">
+        <tr><td colspan="8" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+    </tbody>
+</table>
+
+<!-- Pagination -->
+<div style="display:flex;gap:0.5rem;margin-top:1rem;justify-content:center;" id="pagination"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var currentUrl = '/api/products/';
+
+    // Load competitors for filter
+    fetch('/api/competitors/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('filter-competitor');
+        (data.results || data).forEach(function(c) {
+            var o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = c.name;
+            sel.appendChild(o);
+        });
+    });
+
+    // Load categories
+    fetch('/api/products/categories/').then(r => r.json()).then(cats => {
+        var sel = document.getElementById('filter-category');
+        cats.forEach(function(c) {
+            if (c.category) {
+                var o = document.createElement('option');
+                o.value = c.category;
+                o.textContent = c.category + ' (' + c.count + ')';
+                sel.appendChild(o);
+            }
+        });
+    });
+
+    // Load stats
+    fetch('/api/products/stats/').then(r => r.json()).then(s => {
+        document.getElementById('stat-total').textContent = s.total ?? '–';
+        document.getElementById('stat-avg-price').textContent = s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–';
+        document.getElementById('stat-range').textContent = s.min_price != null
+            ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–';
+        document.getElementById('stat-rating').textContent = s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–';
+    });
+
+    window.loadProducts = function(url) {
+        if (!url) {
+            var params = new URLSearchParams();
+            var comp = document.getElementById('filter-competitor').value;
+            var cat = document.getElementById('filter-category').value;
+            var search = document.getElementById('filter-search').value;
+            var order = document.getElementById('filter-ordering').value;
+            if (comp) params.set('competitor', comp);
+            if (cat) params.set('category', cat);
+            if (search) params.set('search', search);
+            if (order) params.set('ordering', order);
+            url = '/api/products/?' + params.toString();
+        }
+
+        fetch(url).then(r => r.json()).then(data => {
+            var rows = data.results || data;
+            var tbody = document.getElementById('products-body');
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(function(p, i) {
+                var tr = document.createElement('tr');
+                tr.innerHTML =
+                    '<td>' + (i + 1) + '</td>' +
+                    '<td><strong>' + esc(p.name) + '</strong>' +
+                        (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" style="font-size:0.75rem;color:var(--lavita-blue);">Link ↗</a>' : '') +
+                    '</td>' +
+                    '<td>' + esc(p.competitor_name) + '</td>' +
+                    '<td>' + (p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–') + '</td>' +
+                    '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
+                    '<td>' + (p.review_count ?? '–') + '</td>' +
+                    '<td>' + esc(p.category || '–') + '</td>' +
+                    '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
+                tbody.appendChild(tr);
+            });
+
+            // Pagination
+            var pag = document.getElementById('pagination');
+            pag.innerHTML = '';
+            if (data.previous) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = '← Zurück';
+                btn.onclick = function() { loadProducts(data.previous); };
+                pag.appendChild(btn);
+            }
+            if (data.next) {
+                var btn = document.createElement('button');
+                btn.className = 'search-btn';
+                btn.textContent = 'Weiter →';
+                btn.onclick = function() { loadProducts(data.next); };
+                pag.appendChild(btn);
+            }
+        }).catch(() => {
+            document.getElementById('products-body').innerHTML =
+                '<tr><td colspan="8" style="color:red;">Fehler beim Laden</td></tr>';
+        });
+    };
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s || '';
+        return d.innerHTML;
+    }
+
+    loadProducts();
+})();
+</script>
+{% endblock %}

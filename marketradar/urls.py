@@ -17,7 +17,24 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 
+from marketradar.app.views import (
+    dashboard,
+    competitors,
+    products,
+    scrape,
+    scrape_results,
+    kpi_snapshots,
+)
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('marketradar.app.urls')),
+
+    # HTML pages
+    path('', dashboard, name='page-dashboard'),
+    path('competitors/', competitors, name='page-competitors'),
+    path('products/', products, name='page-products'),
+    path('scrape/', scrape, name='page-scrape'),
+    path('scrape-results/', scrape_results, name='page-scrape-results'),
+    path('kpi-snapshots/', kpi_snapshots, name='page-kpi-snapshots'),
 ]

@@ -1,0 +1,141 @@
+{% extends "app/base.html" %}
+{% block title %}Competitors – MarketRadar{% endblock %}
+
+{% block content %}
+<h1>Competitors</h1>
+
+<!-- Add Competitor Form -->
+<div class="search-box" style="margin-bottom:1.5rem;">
+    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neuen Competitor anlegen</h3>
+    <form id="add-competitor-form" style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;">
+        <div style="flex:1;min-width:180px;">
+            <label style="font-size:0.8rem;color:#666;">Name *</label>
+            <input class="search-input" type="text" id="comp-name" required placeholder="z.B. Amazon DE">
+        </div>
+        <div style="flex:1;min-width:200px;">
+            <label style="font-size:0.8rem;color:#666;">Website URL</label>
+            <input class="search-input" type="url" id="comp-url" placeholder="https://...">
+        </div>
+        <div style="flex:0 0 130px;">
+            <label style="font-size:0.8rem;color:#666;">Scraper Key</label>
+            <input class="search-input" type="text" id="comp-scraper" placeholder="amazon">
+        </div>
+        <button type="submit" class="search-btn">Anlegen</button>
+    </form>
+    <p id="comp-msg" style="margin-top:0.5rem;font-size:0.85rem;"></p>
+</div>
+
+<!-- Competitor List -->
+<table class="rankings-table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Website</th>
+            <th>Scraper</th>
+            <th>Produkte</th>
+            <th>Aktiv</th>
+            <th>Erstellt</th>
+            <th>Aktionen</th>
+        </tr>
+    </thead>
+    <tbody id="competitors-body">
+        <tr><td colspan="8" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+    </tbody>
+</table>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var API = '/api/competitors/';
+
+    function loadCompetitors() {
+        fetch(API)
+            .then(r => r.json())
+            .then(data => {
+                var rows = data.results || data;
+                var tbody = document.getElementById('competitors-body');
+                if (!rows.length) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Competitors vorhanden</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = '';
+                rows.forEach(function(c) {
+                    var tr = document.createElement('tr');
+                    tr.innerHTML =
+                        '<td>' + c.id + '</td>' +
+                        '<td><strong>' + esc(c.name) + '</strong></td>' +
+                        '<td>' + (c.website_url ? '<a href="' + esc(c.website_url) + '" target="_blank" style="color:var(--lavita-blue);">' + esc(c.website_url) + '</a>' : '–') + '</td>' +
+                        '<td><code>' + esc(c.scraper_key || '–') + '</code></td>' +
+                        '<td>' + (c.product_count ?? 0) + '</td>' +
+                        '<td>' + (c.is_active ? '✅' : '❌') + '</td>' +
+                        '<td>' + new Date(c.created_at).toLocaleDateString('de-DE') + '</td>' +
+                        '<td>' +
+                            '<button onclick="toggleActive(' + c.id + ', ' + !c.is_active + ')" class="search-btn" style="padding:0.3rem 0.7rem;font-size:0.75rem;background:' + (c.is_active ? '#dc3545' : '#28a745') + ';">' +
+                            (c.is_active ? 'Deaktivieren' : 'Aktivieren') + '</button>' +
+                        '</td>';
+                    tbody.appendChild(tr);
+                });
+            })
+            .catch(() => {
+                document.getElementById('competitors-body').innerHTML =
+                    '<tr><td colspan="8" style="color:red;">Fehler beim Laden</td></tr>';
+            });
+    }
+
+    window.toggleActive = function(id, newState) {
+        fetch(API + id + '/', {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({is_active: newState})
+        }).then(r => {
+            if (r.ok) loadCompetitors();
+        });
+    };
+
+    document.getElementById('add-competitor-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var msg = document.getElementById('comp-msg');
+        var payload = {
+            name: document.getElementById('comp-name').value,
+            website_url: document.getElementById('comp-url').value,
+            scraper_key: document.getElementById('comp-scraper').value,
+        };
+        fetch(API, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify(payload)
+        }).then(r => {
+            if (r.ok) {
+                msg.style.color = '#28a745';
+                msg.textContent = '✓ Competitor angelegt!';
+                document.getElementById('add-competitor-form').reset();
+                loadCompetitors();
+            } else {
+                return r.json().then(d => {
+                    msg.style.color = '#dc3545';
+                    msg.textContent = '✗ ' + JSON.stringify(d);
+                });
+            }
+        }).catch(() => {
+            msg.style.color = '#dc3545';
+            msg.textContent = '✗ Netzwerkfehler';
+        });
+    });
+
+    function getCookie(name) {
+        var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
+        return v ? decodeURIComponent(v[2]) : '';
+    }
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s || '';
+        return d.innerHTML;
+    }
+
+    loadCompetitors();
+})();
+</script>
+{% endblock %}
