@@ -6,7 +6,6 @@ class Product(models.Model):
         "app.Platform",
         on_delete=models.CASCADE,
         related_name="products",
-        db_column="competitor_id",  # legacy column from Competitor → Platform rename
     )
     brand = models.ForeignKey(
         "app.Brand",
