@@ -24,11 +24,12 @@ class BaseScraper(abc.ABC):
         """Execute :meth:`scrape`, normalise, filter, and wrap in a ScrapeReport."""
         from marketradar.app.shared.normalizer import normalize_products
         from marketradar.app.shared.filters import apply_filters
+        from marketradar.app.shared.categorizer import categorize_products
 
         start = time.perf_counter()
         try:
             raw_products = self.scrape(query)
-            products = apply_filters(normalize_products(raw_products))
+            products = categorize_products(apply_filters(normalize_products(raw_products)))
             duration = time.perf_counter() - start
             report = ScrapeReport(
                 products_found=len(products),
