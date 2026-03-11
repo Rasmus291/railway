@@ -212,6 +212,7 @@
     <button class="tab-btn" data-tab="data">Daten & Felder</button>
     <button class="tab-btn" data-tab="recent">Letzte Scrapes</button>
     <button class="tab-btn" data-tab="competitors">Competitors</button>
+    <button class="tab-btn" data-tab="api-fields">API-Felder</button>
     <button class="tab-btn" data-tab="config">Konfiguration</button>
 </div>
 
@@ -329,6 +330,69 @@
             <tbody></tbody>
         </table>
     </div>
+</div>
+
+<!-- ═══════════ TAB: API-Felder (server-side rendered) ═══════════ -->
+<div class="tab-content" id="tab-api-fields">
+    {% for provider in providers %}
+    <div class="debug-section">
+        <h2>{{ provider.icon }} {{ provider.name }}</h2>
+        <p style="font-size:0.82rem; color:#666; margin-bottom:0.6rem;">
+            Engine: <code>{{ provider.engine }}</code> &middot;
+            Scraper-Key: <code>{{ provider.scraper_key }}</code> &middot;
+            Results-Key: <code>{{ provider.results_key }}</code>
+        </p>
+        <p style="font-size:0.78rem; color:#888; margin-bottom:0.8rem;">
+            <strong>SerpAPI-Feld</strong> = Feldname in der SerpAPI-Antwort &middot;
+            <strong>Internes Feld</strong> = wo der Wert im System gespeichert wird &middot;
+            <strong>Core</strong> = direkt gemappt &middot;
+            <strong>Extra</strong> = in extra_data &middot;
+            <strong>Meta</strong> = nur im Raw vorhanden
+        </p>
+        <table class="debug-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>SerpAPI-Feld</th>
+                    <th>Internes Feld</th>
+                    <th>Typ</th>
+                    <th>Kategorie</th>
+                    <th>Beschreibung</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in provider.fields %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td><code>{{ f.api_field }}</code></td>
+                    <td>
+                        {% if f.maps_to and f.maps_to != "---" %}
+                            <span style="color:#9ca3af;">→</span> <code>{{ f.maps_to }}</code>
+                        {% else %}
+                            <span style="color:#9ca3af;">—</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ f.type }}</code></td>
+                    <td>
+                        {% if f.category == 'core' %}
+                            <span class="badge badge-info">Core</span>
+                        {% elif f.category == 'extra' %}
+                            <span class="badge badge-running">Extra</span>
+                        {% else %}
+                            <span class="badge badge-serpapi">Meta</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-size:0.78rem;">{{ f.description }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% empty %}
+    <div class="debug-section">
+        <p style="color:#999;">Keine Provider-Daten konfiguriert.</p>
+    </div>
+    {% endfor %}
 </div>
 
 </div><!-- /debugContent -->

@@ -13,6 +13,7 @@ class KPISnapshot(models.Model):
         "app.Platform",
         on_delete=models.CASCADE,
         related_name="kpi_snapshots",
+        db_column="competitor_id",  # legacy column from Competitor → Platform rename
     )
 
     # ── product-level KPIs (aggregated at snapshot time) ──
