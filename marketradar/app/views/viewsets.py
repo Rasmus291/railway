@@ -61,11 +61,11 @@ class PlatformViewSet(viewsets.ModelViewSet):
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
-    """Read-only access to products, with stats and categories actions."""
+    """Read-only access to products, with stats, categories, and sellers actions."""
 
     queryset = Product.objects.select_related("platform")
     serializer_class = ProductSerializer
-    filterset_fields = ["platform", "category", "currency"]
+    filterset_fields = ["platform", "category", "currency", "seller_name"]
     search_fields = ["name", "external_id"]
     ordering_fields = ["price", "rating", "last_seen_at"]
 
@@ -92,6 +92,18 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             .order_by("-count")
         )
         return Response(list(cats))
+
+    @action(detail=False, methods=["get"])
+    def sellers(self, request):
+        """Return distinct seller names with product count."""
+        sellers = (
+            self.get_queryset()
+            .exclude(seller_name="")
+            .values("seller_name")
+            .annotate(count=Count("id"))
+            .order_by("-count")
+        )
+        return Response(list(sellers))
 
 
 class ScrapeResultViewSet(viewsets.ReadOnlyModelViewSet):

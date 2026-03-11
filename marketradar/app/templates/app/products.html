@@ -33,6 +33,12 @@
             </select>
         </div>
         <div>
+            <label style="font-size:0.8rem;color:#666;">Verkäufer</label>
+            <select class="search-input" id="filter-seller" style="min-width:160px;">
+                <option value="">Alle</option>
+            </select>
+        </div>
+        <div>
             <label style="font-size:0.8rem;color:#666;">Status</label>
             <select class="search-input" id="filter-status" style="min-width:120px;">
                 <option value="">Alle</option>
@@ -135,6 +141,19 @@
         });
     });
 
+    // Load sellers
+    fetch('/api/products/sellers/').then(r => r.json()).then(sellers => {
+        var sel = document.getElementById('filter-seller');
+        sellers.forEach(function(s) {
+            if (s.seller_name) {
+                var o = document.createElement('option');
+                o.value = s.seller_name;
+                o.textContent = s.seller_name + ' (' + s.count + ')';
+                sel.appendChild(o);
+            }
+        });
+    });
+
     // Load stats
     function loadStats() {
         fetch('/api/products/stats/').then(r => r.json()).then(s => {
@@ -156,11 +175,13 @@
             var params = new URLSearchParams();
             var plat = document.getElementById('filter-platform').value;
             var cat = document.getElementById('filter-category').value;
+            var seller = document.getElementById('filter-seller').value;
             var search = document.getElementById('filter-search').value;
             var order = document.getElementById('filter-ordering').value;
             var statusFilter = document.getElementById('filter-status').value;
             if (plat) params.set('platform', plat);
             if (cat) params.set('category', cat);
+            if (seller) params.set('seller_name', seller);
             if (search) params.set('search', search);
             if (order) params.set('ordering', order);
             url = '/api/products/?' + params.toString();
