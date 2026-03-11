@@ -4,14 +4,18 @@ from marketradar.app.models import Product
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    competitor_name = serializers.CharField(source="competitor.name", read_only=True)
+    platform_name = serializers.CharField(source="platform.name", read_only=True)
+    brand_name = serializers.CharField(source="brand.name", read_only=True, default="")
 
     class Meta:
         model = Product
         fields = [
             "id",
-            "competitor",
-            "competitor_name",
+            "platform",
+            "platform_name",
+            "brand",
+            "brand_name",
+            "seller_name",
             "external_id",
             "name",
             "url",

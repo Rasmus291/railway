@@ -4,14 +4,14 @@ from marketradar.app.models import ScrapeResult
 
 
 class ScrapeResultSerializer(serializers.ModelSerializer):
-    competitor_name = serializers.CharField(source="competitor.name", read_only=True)
+    platform_name = serializers.CharField(source="platform.name", read_only=True)
 
     class Meta:
         model = ScrapeResult
         fields = [
             "id",
-            "competitor",
-            "competitor_name",
+            "platform",
+            "platform_name",
             "status",
             "products_found",
             "products_new",

@@ -8,8 +8,8 @@ class ScrapeResult(models.Model):
         FAILED = "failed", "Failed"
         RUNNING = "running", "Running"
 
-    competitor = models.ForeignKey(
-        "app.Competitor",
+    platform = models.ForeignKey(
+        "app.Platform",
         on_delete=models.CASCADE,
         related_name="scrape_results",
     )
@@ -29,4 +29,4 @@ class ScrapeResult(models.Model):
         ordering = ["-scraped_at"]
 
     def __str__(self):
-        return f"{self.competitor.name} – {self.status} @ {self.scraped_at:%Y-%m-%d %H:%M}"
+        return f"{self.platform.name} – {self.status} @ {self.scraped_at:%Y-%m-%d %H:%M}"

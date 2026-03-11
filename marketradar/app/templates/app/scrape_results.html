@@ -8,8 +8,8 @@
 <div class="search-box" style="margin-bottom:1.5rem;">
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
         <div>
-            <label style="font-size:0.8rem;color:#666;">Competitor</label>
-            <select class="search-input" id="filter-competitor" style="min-width:160px;">
+            <label style="font-size:0.8rem;color:#666;">Plattform</label>
+            <select class="search-input" id="filter-platform" style="min-width:160px;">
                 <option value="">Alle</option>
             </select>
         </div>
@@ -39,7 +39,7 @@
     <thead>
         <tr>
             <th>ID</th>
-            <th>Competitor</th>
+            <th>Plattform</th>
             <th>Status</th>
             <th>Gefunden</th>
             <th>Neu</th>
@@ -61,9 +61,9 @@
 {% block extra_js %}
 <script>
 (function() {
-    // Load competitors for filter
-    fetch('/api/competitors/').then(r => r.json()).then(data => {
-        var sel = document.getElementById('filter-competitor');
+    // Load platforms for filter
+    fetch('/api/platforms/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('filter-platform');
         (data.results || data).forEach(function(c) {
             var o = document.createElement('option');
             o.value = c.id;
@@ -75,10 +75,10 @@
     window.loadResults = function(url) {
         if (!url) {
             var params = new URLSearchParams();
-            var comp = document.getElementById('filter-competitor').value;
+            var comp = document.getElementById('filter-platform').value;
             var stat = document.getElementById('filter-status').value;
             var order = document.getElementById('filter-ordering').value;
-            if (comp) params.set('competitor', comp);
+            if (comp) params.set('platform', comp);
             if (stat) params.set('status', stat);
             if (order) params.set('ordering', order);
             url = '/api/scrape-results/?' + params.toString();
@@ -99,7 +99,7 @@
                 var tr = document.createElement('tr');
                 tr.innerHTML =
                     '<td>' + sr.id + '</td>' +
-                    '<td>' + esc(sr.competitor_name || sr.competitor) + '</td>' +
+                    '<td>' + esc(sr.platform_name || sr.platform) + '</td>' +
                     '<td><span style="color:' + statusColor + ';font-weight:600;">' + esc(sr.status) + '</span></td>' +
                     '<td>' + sr.products_found + '</td>' +
                     '<td>' + sr.products_new + '</td>' +

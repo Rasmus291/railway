@@ -42,15 +42,15 @@ def create_kpi_snapshot_on_success(sender, instance, created, **kwargs):
         return
 
     try:
-        snapshot = KPISnapshot.create_from_competitor(
-            competitor=instance.competitor,
+        snapshot = KPISnapshot.create_from_platform(
+            platform=instance.platform,
             scrape_result=instance,
         )
         instance._kpi_snapshot_created = True
         logger.info(
-            "KPISnapshot %d created for competitor '%s' (scrape_result=%d)",
+            "KPISnapshot %d created for platform '%s' (scrape_result=%d)",
             snapshot.id,
-            instance.competitor.name,
+            instance.platform.name,
             instance.id,
         )
     except Exception:

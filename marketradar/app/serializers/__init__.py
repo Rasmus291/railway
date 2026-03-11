@@ -1,10 +1,12 @@
-from .competitor import CompetitorSerializer
+from .brand import BrandSerializer
+from .platform import PlatformSerializer
 from .product import ProductSerializer
 from .scrape_result import ScrapeResultSerializer
 from .kpi_snapshot import KPISnapshotSerializer
 
 __all__ = [
-    "CompetitorSerializer",
+    "BrandSerializer",
+    "PlatformSerializer",
     "ProductSerializer",
     "ScrapeResultSerializer",
     "KPISnapshotSerializer",

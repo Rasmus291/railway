@@ -2,11 +2,19 @@ from django.db import models
 
 
 class Product(models.Model):
-    competitor = models.ForeignKey(
-        "app.Competitor",
+    platform = models.ForeignKey(
+        "app.Platform",
         on_delete=models.CASCADE,
         related_name="products",
     )
+    brand = models.ForeignKey(
+        "app.Brand",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="products",
+    )
+    seller_name = models.CharField(max_length=255, blank=True, default="")
     external_id = models.CharField(max_length=255)
     name = models.CharField(max_length=500)
     url = models.URLField(max_length=2000, blank=True, default="")
@@ -23,7 +31,7 @@ class Product(models.Model):
 
     class Meta:
         ordering = ["-last_seen_at"]
-        unique_together = [("competitor", "external_id")]
+        unique_together = [("platform", "external_id")]
 
     def __str__(self):
         return self.name

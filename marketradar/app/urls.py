@@ -2,7 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from .views import (
-    CompetitorViewSet,
+    PlatformViewSet,
     ProductViewSet,
     ScrapeResultViewSet,
     KPISnapshotViewSet,
@@ -15,7 +15,7 @@ from .views import (
 )
 
 router = DefaultRouter()
-router.register(r"competitors", CompetitorViewSet, basename="competitor")
+router.register(r"platforms", PlatformViewSet, basename="platform")
 router.register(r"products", ProductViewSet, basename="product")
 router.register(r"scrape-results", ScrapeResultViewSet, basename="scraperesult")
 router.register(r"kpi-snapshots", KPISnapshotViewSet, basename="kpisnapshot")

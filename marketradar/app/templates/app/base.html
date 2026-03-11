@@ -17,11 +17,13 @@
         <button class="sidebar-toggle" id="sidebarToggle">☰</button>
     </div>
     <a href="{% url 'page-dashboard' %}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
-    <a href="{% url 'page-competitors' %}" class="sidebar-link {% if active_page == 'competitors' %}active{% endif %}">🏢 Competitors</a>
+    <a href="{% url 'page-platforms' %}" class="sidebar-link {% if active_page == 'platforms' %}active{% endif %}">🏢 Plattformen</a>
     <a href="{% url 'page-products' %}" class="sidebar-link {% if active_page == 'products' %}active{% endif %}">📦 Produkte</a>
     <a href="{% url 'page-scrape' %}" class="sidebar-link {% if active_page == 'scrape' %}active{% endif %}">🔍 Scrape starten</a>
     <a href="{% url 'page-scrape-results' %}" class="sidebar-link {% if active_page == 'scrape_results' %}active{% endif %}">📋 Scrape-Ergebnisse</a>
     <a href="{% url 'page-kpi-snapshots' %}" class="sidebar-link {% if active_page == 'kpi_snapshots' %}active{% endif %}">📈 KPI-Snapshots</a>
+    <!-- DEBUG-PANEL — remove this line before production -->
+    <a href="{% url 'page-debug-panel' %}" class="sidebar-link {% if active_page == 'debug_panel' %}active{% endif %}" style="margin-top:1rem; border-top:1px solid rgba(255,255,255,0.1); padding-top:0.8rem;">🔧 Debug Panel</a>
 </nav>
 
 <!-- Main Content -->

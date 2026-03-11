@@ -5,7 +5,7 @@
 <h1>KPI-Snapshots</h1>
 
 <!-- Latest Snapshots -->
-<h2 style="margin-bottom:1rem;">Aktuelle Werte (je Competitor)</h2>
+<h2 style="margin-bottom:1rem;">Aktuelle Werte (je Plattform)</h2>
 <div class="dashboard-grid" id="latest-grid">
     <div class="dashboard-card card-wide">
         <p style="text-align:center;color:#888;">Lade neueste Snapshots…</p>
@@ -17,8 +17,8 @@
 <div class="search-box" style="margin-bottom:1.5rem;">
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
         <div>
-            <label style="font-size:0.8rem;color:#666;">Competitor</label>
-            <select class="search-input" id="filter-competitor" style="min-width:160px;">
+            <label style="font-size:0.8rem;color:#666;">Plattform</label>
+            <select class="search-input" id="filter-platform" style="min-width:160px;">
                 <option value="">Alle</option>
             </select>
         </div>
@@ -38,7 +38,7 @@
     <thead>
         <tr>
             <th>ID</th>
-            <th>Competitor</th>
+            <th>Plattform</th>
             <th>Produkte</th>
             <th>Ø Preis</th>
             <th>Min Preis</th>
@@ -60,9 +60,9 @@
 {% block extra_js %}
 <script>
 (function() {
-    // Load competitors for filter
-    fetch('/api/competitors/').then(r => r.json()).then(data => {
-        var sel = document.getElementById('filter-competitor');
+    // Load platforms for filter
+    fetch('/api/platforms/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('filter-platform');
         (data.results || data).forEach(function(c) {
             var o = document.createElement('option');
             o.value = c.id;
@@ -85,7 +85,7 @@
             var card = document.createElement('div');
             card.className = 'dashboard-card';
             card.innerHTML =
-                '<h3>' + esc(s.competitor_name || 'Competitor #' + s.competitor) + '</h3>' +
+                '<h3>' + esc(s.platform_name || 'Plattform #' + s.platform) + '</h3>' +
                 '<p><strong>Produkte:</strong> ' + s.product_count + '</p>' +
                 '<p><strong>Ø Preis:</strong> ' + (s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–') + '</p>' +
                 '<p><strong>Preisspanne:</strong> ' +
@@ -104,9 +104,9 @@
     window.loadSnapshots = function(url) {
         if (!url) {
             var params = new URLSearchParams();
-            var comp = document.getElementById('filter-competitor').value;
+            var comp = document.getElementById('filter-platform').value;
             var order = document.getElementById('filter-ordering').value;
-            if (comp) params.set('competitor', comp);
+            if (comp) params.set('platform', comp);
             if (order) params.set('ordering', order);
             url = '/api/kpi-snapshots/?' + params.toString();
         }
@@ -125,7 +125,7 @@
                 var tr = document.createElement('tr');
                 tr.innerHTML =
                     '<td>' + s.id + '</td>' +
-                    '<td><strong>' + esc(s.competitor_name || s.competitor) + '</strong></td>' +
+                    '<td><strong>' + esc(s.platform_name || s.platform) + '</strong></td>' +
                     '<td>' + s.product_count + '</td>' +
                     '<td>' + (s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–') + '</td>' +
                     '<td>' + (s.min_price != null ? parseFloat(s.min_price).toFixed(2) + ' €' : '–') + '</td>' +

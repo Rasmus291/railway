@@ -1,4 +1,4 @@
-from .viewsets import CompetitorViewSet, ProductViewSet, ScrapeResultViewSet, KPISnapshotViewSet
+from .viewsets import PlatformViewSet, ProductViewSet, ScrapeResultViewSet, KPISnapshotViewSet
 from .api import (
     trigger_scrape,
     trigger_scrape_async,
@@ -9,15 +9,16 @@ from .api import (
 )
 from .pages import (
     dashboard,
-    competitors,
+    platforms,
     products,
     scrape,
     scrape_results,
     kpi_snapshots,
 )
+from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
 __all__ = [
-    "CompetitorViewSet",
+    "PlatformViewSet",
     "ProductViewSet",
     "ScrapeResultViewSet",
     "KPISnapshotViewSet",
@@ -28,9 +29,11 @@ __all__ = [
     "kpi_comparison",
     "health",
     "dashboard",
-    "competitors",
+    "platforms",
     "products",
     "scrape",
     "scrape_results",
     "kpi_snapshots",
+    "debug_panel_page",  # DEBUG-PANEL — remove before production
+    "debug_panel_api",   # DEBUG-PANEL — remove before production
 ]

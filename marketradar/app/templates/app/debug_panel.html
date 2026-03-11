@@ -1,0 +1,555 @@
+<!--
+╔══════════════════════════════════════════════════════════════════╗
+║  DEBUG PANEL — DELETE THIS ENTIRE FILE BEFORE PRODUCTION        ║
+║  See views/debug_panel.py for full removal instructions.        ║
+╚══════════════════════════════════════════════════════════════════╝
+-->
+{% extends "app/base.html" %}
+{% block title %}Debug Panel — MarketRadar{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ── Debug-panel-only styles (self-contained) ── */
+    .debug-banner {
+        background: #d32f2f;
+        color: #fff;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+        margin-bottom: 1.5rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .debug-section {
+        background: #fff;
+        border-radius: 6px;
+        padding: 1.25rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        margin-bottom: 1.5rem;
+    }
+    .debug-section h2 {
+        font-size: 1.1rem;
+        margin-bottom: 1rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid var(--lavita-tide-light);
+    }
+    .debug-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 1rem;
+    }
+    .debug-card {
+        background: var(--lavita-bg-light-alt);
+        border-radius: 6px;
+        padding: 1rem;
+        border-left: 3px solid var(--lavita-blue);
+    }
+    .debug-card.active { border-left-color: #4caf50; }
+    .debug-card.inactive { border-left-color: #9e9e9e; }
+    .debug-card.error { border-left-color: #d32f2f; }
+    .debug-card h3 {
+        font-size: 0.95rem;
+        margin-bottom: 0.4rem;
+        color: var(--lavita-blumine);
+    }
+    .debug-card .meta {
+        font-size: 0.78rem;
+        color: #666;
+        line-height: 1.5;
+    }
+    .debug-card .meta strong { color: #333; }
+    .debug-stat {
+        text-align: center;
+        padding: 0.75rem;
+    }
+    .debug-stat .number {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--lavita-blue);
+    }
+    .debug-stat .label {
+        font-size: 0.78rem;
+        color: #666;
+        margin-top: 0.2rem;
+    }
+    .debug-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.82rem;
+    }
+    .debug-table th {
+        background: var(--lavita-bg-light-alt);
+        text-align: left;
+        padding: 0.5rem 0.75rem;
+        font-weight: 600;
+        color: var(--lavita-blumine);
+        border-bottom: 2px solid var(--lavita-tide);
+    }
+    .debug-table td {
+        padding: 0.45rem 0.75rem;
+        border-bottom: 1px solid var(--lavita-tide-light);
+        vertical-align: top;
+    }
+    .debug-table tr:hover { background: var(--lavita-tide-light); }
+    .badge {
+        display: inline-block;
+        padding: 0.15rem 0.5rem;
+        border-radius: 3px;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+    .badge-success { background: #e8f5e9; color: #2e7d32; }
+    .badge-failed  { background: #ffebee; color: #c62828; }
+    .badge-running { background: #fff3e0; color: #e65100; }
+    .badge-info    { background: #e3f2fd; color: #1565c0; }
+    .badge-serpapi { background: #f3e5f5; color: #6a1b9a; }
+    .badge-custom  { background: #e0f2f1; color: #00695c; }
+    .pipeline-flow {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin: 0.5rem 0;
+    }
+    .pipeline-step {
+        background: var(--lavita-bg-light-alt);
+        padding: 0.4rem 0.8rem;
+        border-radius: 4px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        border: 1px solid var(--lavita-tide);
+    }
+    .pipeline-arrow { color: var(--lavita-blue-muted); font-size: 1.1rem; }
+    .raw-data-preview {
+        background: #1e1e1e;
+        color: #d4d4d4;
+        padding: 1rem;
+        border-radius: 6px;
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 0.78rem;
+        overflow-x: auto;
+        max-height: 400px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+    .field-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+        margin-top: 0.5rem;
+    }
+    .field-tag {
+        background: var(--lavita-bg-light-alt);
+        border: 1px solid var(--lavita-tide);
+        padding: 0.2rem 0.5rem;
+        border-radius: 3px;
+        font-size: 0.75rem;
+        font-family: monospace;
+    }
+    .loading-spinner {
+        text-align: center;
+        padding: 3rem;
+        color: #999;
+    }
+    .tab-bar {
+        display: flex;
+        gap: 0.4rem;
+        margin-bottom: 1rem;
+        flex-wrap: wrap;
+    }
+    .tab-btn {
+        padding: 0.4rem 1rem;
+        border: 1px solid var(--lavita-tide);
+        border-radius: 4px;
+        background: #fff;
+        cursor: pointer;
+        font-size: 0.82rem;
+        color: #555;
+        transition: all 0.15s;
+    }
+    .tab-btn:hover { background: var(--lavita-bg-light-alt); }
+    .tab-btn.active {
+        background: var(--lavita-blue);
+        color: #fff;
+        border-color: var(--lavita-blue);
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .progress-bar-wrapper {
+        background: #e0e0e0;
+        border-radius: 4px;
+        height: 8px;
+        width: 100%;
+        margin-top: 0.3rem;
+    }
+    .progress-bar-fill {
+        height: 100%;
+        border-radius: 4px;
+        background: #4caf50;
+        transition: width 0.3s;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="debug-banner">
+    ⚠️ DEBUG PANEL — Development only. Remove before deployment.
+    <span style="margin-left:auto; font-weight:400; font-size:0.75rem;">
+        Auto-refreshes every 30s
+    </span>
+</div>
+
+<h1>🔧 Debug Panel</h1>
+
+<!-- Tab navigation -->
+<div class="tab-bar" id="tabBar">
+    <button class="tab-btn active" data-tab="overview">Übersicht</button>
+    <button class="tab-btn" data-tab="scrapers">Scrapers</button>
+    <button class="tab-btn" data-tab="pipeline">Pipeline</button>
+    <button class="tab-btn" data-tab="data">Daten & Felder</button>
+    <button class="tab-btn" data-tab="recent">Letzte Scrapes</button>
+    <button class="tab-btn" data-tab="competitors">Competitors</button>
+    <button class="tab-btn" data-tab="config">Konfiguration</button>
+</div>
+
+<div id="loadingSpinner" class="loading-spinner">Lade Debug-Daten…</div>
+<div id="debugContent" style="display:none;">
+
+<!-- ═══════════ TAB: Overview ═══════════ -->
+<div class="tab-content active" id="tab-overview">
+    <div class="debug-section">
+        <h2>📊 System-Übersicht</h2>
+        <div class="debug-grid" id="overviewStats"></div>
+    </div>
+    <div class="debug-section">
+        <h2>📈 Scrapes nach Status</h2>
+        <div id="scrapesByStatus"></div>
+    </div>
+    <div class="debug-section">
+        <h2>💰 Preis-Statistiken</h2>
+        <div class="debug-grid" id="priceStats"></div>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Scrapers ═══════════ -->
+<div class="tab-content" id="tab-scrapers">
+    <div class="debug-section">
+        <h2>🔌 Registrierte Scrapers</h2>
+        <div class="debug-grid" id="scraperCards"></div>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Pipeline ═══════════ -->
+<div class="tab-content" id="tab-pipeline">
+    <div class="debug-section">
+        <h2>🔄 Shared Data Pipeline</h2>
+        <p style="font-size:0.85rem; color:#666; margin-bottom:1rem;">
+            Jede Datenquelle durchläuft dieselbe Pipeline. So wird sichergestellt,
+            dass alle Daten einheitlich normalisiert und gefiltert werden.
+        </p>
+        <div id="pipelineFlow"></div>
+    </div>
+    <div class="debug-section">
+        <h2>🧹 Aktive Filter</h2>
+        <div id="filterList"></div>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Data & Fields ═══════════ -->
+<div class="tab-content" id="tab-data">
+    <div class="debug-section">
+        <h2>📋 ScrapedProduct Felder</h2>
+        <p style="font-size:0.85rem; color:#666; margin-bottom:0.75rem;">
+            Diese Felder werden für jedes Produkt aus jeder Quelle erfasst:
+        </p>
+        <table class="debug-table" id="fieldTable">
+            <thead><tr><th>Feld</th><th>Typ</th><th>Default</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <div class="debug-section">
+        <h2>🗄️ Raw-Daten Beispiel</h2>
+        <p style="font-size:0.85rem; color:#666; margin-bottom:0.5rem;">
+            Letzte rohe API-Antwort (so kommt sie vom Provider):
+        </p>
+        <div id="rawFieldTags"></div>
+        <div class="raw-data-preview" id="rawPreview">Keine Raw-Daten vorhanden.</div>
+    </div>
+    <div class="debug-section">
+        <h2>📦 Produkte pro Competitor</h2>
+        <table class="debug-table" id="productsByCompTable">
+            <thead><tr><th>Competitor</th><th>Produkte</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Recent Scrapes ═══════════ -->
+<div class="tab-content" id="tab-recent">
+    <div class="debug-section">
+        <h2>🕐 Letzte 20 Scrapes</h2>
+        <table class="debug-table" id="recentTable">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Competitor</th><th>Status</th>
+                    <th>Gefunden</th><th>Neu</th><th>Aktualisiert</th>
+                    <th>Dauer</th><th>Fehler</th><th>Zeitpunkt</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Competitors ═══════════ -->
+<div class="tab-content" id="tab-competitors">
+    <div class="debug-section">
+        <h2>🏢 Competitors</h2>
+        <table class="debug-table" id="competitorTable">
+            <thead>
+                <tr>
+                    <th>Name</th><th>Scraper</th><th>Aktiv</th>
+                    <th>Produkte</th><th>Scrapes</th><th>Website</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ═══════════ TAB: Config ═══════════ -->
+<div class="tab-content" id="tab-config">
+    <div class="debug-section">
+        <h2>⚙️ Konfiguration</h2>
+        <table class="debug-table" id="configTable">
+            <thead><tr><th>Setting</th><th>Wert</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+</div><!-- /debugContent -->
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/**
+ * DEBUG PANEL JS — DELETE THIS FILE BEFORE PRODUCTION
+ * See views/debug_panel.py for full removal instructions.
+ */
+(function() {
+    const API_URL = '/api/debug-panel/';
+    const REFRESH_INTERVAL = 30000; // 30 seconds
+
+    // ── Tab switching ────────────────────────────────────────────
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        });
+    });
+
+    // ── Helpers ──────────────────────────────────────────────────
+    function fmt(v, decimals = 2) {
+        if (v === null || v === undefined) return '–';
+        if (typeof v === 'number') return v.toFixed(decimals);
+        return v;
+    }
+    function fmtInt(v) {
+        if (v === null || v === undefined) return '–';
+        return Number(v).toLocaleString('de-DE');
+    }
+    function statusBadge(s) {
+        const map = { success: 'badge-success', failed: 'badge-failed', running: 'badge-running' };
+        return `<span class="badge ${map[s] || 'badge-info'}">${s}</span>`;
+    }
+    function fmtDate(iso) {
+        if (!iso) return '–';
+        const d = new Date(iso);
+        return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+    }
+
+    // ── Render functions ────────────────────────────────────────
+    function renderOverview(data) {
+        const ov = data.data_overview;
+        document.getElementById('overviewStats').innerHTML = [
+            { n: fmtInt(ov.total_products), l: 'Produkte' },
+            { n: fmtInt(ov.total_scrapes), l: 'Scrapes' },
+            { n: fmtInt(ov.total_raw_records), l: 'Raw Records' },
+            { n: fmtInt(ov.total_kpi_snapshots), l: 'KPI Snapshots' },
+            { n: fmtInt(data.scrapers.length), l: 'Registrierte Scrapers' },
+            { n: fmtInt(data.competitors.length), l: 'Competitors' },
+        ].map(s => `<div class="debug-stat debug-card"><div class="number">${s.n}</div><div class="label">${s.l}</div></div>`).join('');
+
+        // Scrapes by status
+        const byStatus = ov.scrapes_by_status || [];
+        document.getElementById('scrapesByStatus').innerHTML = byStatus.length
+            ? '<div class="debug-grid">' + byStatus.map(s =>
+                `<div class="debug-card"><h3>${statusBadge(s.status)}</h3><div class="meta"><strong>${fmtInt(s.count)}</strong> Scrapes</div></div>`
+            ).join('') + '</div>'
+            : '<p style="color:#999; font-size:0.85rem;">Noch keine Scrapes vorhanden.</p>';
+
+        // Price stats
+        const ps = ov.price_stats || {};
+        document.getElementById('priceStats').innerHTML = [
+            { n: fmt(ps.avg_price) + ' €', l: 'Ø Preis' },
+            { n: fmt(ps.min_price) + ' €', l: 'Min Preis' },
+            { n: fmt(ps.max_price) + ' €', l: 'Max Preis' },
+            { n: fmt(ps.avg_rating, 1), l: 'Ø Bewertung' },
+            { n: fmtInt(ps.total_reviews), l: 'Reviews gesamt' },
+        ].map(s => `<div class="debug-stat debug-card"><div class="number">${s.n}</div><div class="label">${s.l}</div></div>`).join('');
+    }
+
+    function renderScrapers(data) {
+        const container = document.getElementById('scraperCards');
+        if (!data.scrapers.length) {
+            container.innerHTML = '<p style="color:#999;">Keine Scrapers registriert.</p>';
+            return;
+        }
+        container.innerHTML = data.scrapers.map(s => {
+            const statusClass = s.active_competitors.length ? 'active' : 'inactive';
+            const typeBadge = s.is_serpapi
+                ? '<span class="badge badge-serpapi">SerpAPI</span>'
+                : '<span class="badge badge-custom">Custom</span>';
+            const successRate = s.success_rate !== null
+                ? `<div class="progress-bar-wrapper"><div class="progress-bar-fill" style="width:${s.success_rate}%; background:${s.success_rate > 80 ? '#4caf50' : s.success_rate > 50 ? '#ff9800' : '#d32f2f'};"></div></div>
+                   <span style="font-size:0.72rem;">${s.success_rate}% Erfolgsrate</span>`
+                : '';
+            return `
+            <div class="debug-card ${statusClass}">
+                <h3>${s.name} ${typeBadge}</h3>
+                <div class="meta">
+                    <strong>Key:</strong> <code>${s.key}</code><br>
+                    <strong>Engine:</strong> ${s.engine || '–'}<br>
+                    <strong>Klasse:</strong> <code style="font-size:0.72rem;">${s.class}</code><br>
+                    <strong>Aktive Competitors:</strong> ${s.active_competitors.length ? s.active_competitors.join(', ') : '<em style="color:#999;">keine</em>'}<br>
+                    <strong>Scrapes:</strong> ${fmtInt(s.total_scrapes)} (✓ ${s.successful_scrapes} / ✗ ${s.failed_scrapes})<br>
+                    <strong>Letzter Scrape:</strong> ${s.last_scrape_at ? fmtDate(s.last_scrape_at) + ' ' + statusBadge(s.last_scrape_status) : '–'}
+                    ${successRate}
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderPipeline(data) {
+        const steps = [
+            'Raw API Response',
+            'Connector.parse()',
+            data.pipeline.normalizer,
+            ...data.pipeline.filters.map(f => `filter: ${f}`),
+            data.pipeline.categorizer,
+            'Normalised Output',
+        ];
+        document.getElementById('pipelineFlow').innerHTML =
+            '<div class="pipeline-flow">' +
+            steps.map((s, i) =>
+                (i > 0 ? '<span class="pipeline-arrow">→</span>' : '') +
+                `<span class="pipeline-step">${s}</span>`
+            ).join('') +
+            '</div>';
+
+        document.getElementById('filterList').innerHTML =
+            '<div class="field-list">' +
+            data.pipeline.filters.map(f => `<span class="field-tag">${f}</span>`).join('') +
+            '</div>';
+    }
+
+    function renderDataFields(data) {
+        // ScrapedProduct fields
+        const tbody = document.querySelector('#fieldTable tbody');
+        tbody.innerHTML = (data.scraped_product_fields || []).map(f =>
+            `<tr><td><code>${f.name}</code></td><td><code>${f.type}</code></td><td>${f.default}</td></tr>`
+        ).join('');
+
+        // Raw data sample
+        const sample = data.data_sample || {};
+        if (sample.raw_fields && sample.raw_fields.length) {
+            document.getElementById('rawFieldTags').innerHTML =
+                '<p style="font-size:0.82rem; margin-bottom:0.4rem;"><strong>Felder vom Provider:</strong></p>' +
+                '<div class="field-list">' +
+                sample.raw_fields.map(f => `<span class="field-tag">${f}</span>`).join('') +
+                '</div>';
+            document.getElementById('rawPreview').textContent =
+                JSON.stringify(sample.raw_data_preview, null, 2);
+        } else {
+            document.getElementById('rawFieldTags').innerHTML = '';
+            document.getElementById('rawPreview').textContent = 'Keine Raw-Daten vorhanden.';
+        }
+
+        // Products by competitor
+        const pcTbody = document.querySelector('#productsByCompTable tbody');
+        pcTbody.innerHTML = (data.data_overview.products_by_competitor || []).map(r =>
+            `<tr><td>${r.competitor__name}</td><td>${fmtInt(r.count)}</td></tr>`
+        ).join('');
+    }
+
+    function renderRecentScrapes(data) {
+        const tbody = document.querySelector('#recentTable tbody');
+        tbody.innerHTML = (data.recent_scrapes || []).map(s => `
+            <tr>
+                <td>${s.id}</td>
+                <td>${s.competitor__name}</td>
+                <td>${statusBadge(s.status)}</td>
+                <td>${fmtInt(s.products_found)}</td>
+                <td>${fmtInt(s.products_new)}</td>
+                <td>${fmtInt(s.products_updated)}</td>
+                <td>${s.duration_seconds ? s.duration_seconds.toFixed(2) + 's' : '–'}</td>
+                <td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${(s.error_message||'').replace(/"/g,'&quot;')}">${s.error_message || '–'}</td>
+                <td>${fmtDate(s.scraped_at)}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="9" style="color:#999;">Noch keine Scrapes.</td></tr>';
+    }
+
+    function renderCompetitors(data) {
+        const tbody = document.querySelector('#competitorTable tbody');
+        tbody.innerHTML = (data.competitors || []).map(c => `
+            <tr>
+                <td><strong>${c.name}</strong></td>
+                <td><code>${c.scraper_key || '–'}</code></td>
+                <td>${c.is_active ? '<span class="badge badge-success">Aktiv</span>' : '<span class="badge badge-failed">Inaktiv</span>'}</td>
+                <td>${fmtInt(c.product_count)}</td>
+                <td>${fmtInt(c.scrape_count)}</td>
+                <td>${c.website_url ? '<a href="'+c.website_url+'" target="_blank" style="font-size:0.78rem;">↗</a>' : '–'}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="6" style="color:#999;">Keine Competitors.</td></tr>';
+    }
+
+    function renderConfig(data) {
+        const tbody = document.querySelector('#configTable tbody');
+        tbody.innerHTML = Object.entries(data.config || {}).map(([k, v]) => `
+            <tr><td><code>${k}</code></td><td><strong>${v}</strong></td></tr>
+        `).join('');
+    }
+
+    // ── Fetch & render ──────────────────────────────────────────
+    function loadData() {
+        fetch(API_URL)
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('debugContent').style.display = 'block';
+                renderOverview(data);
+                renderScrapers(data);
+                renderPipeline(data);
+                renderDataFields(data);
+                renderRecentScrapes(data);
+                renderCompetitors(data);
+                renderConfig(data);
+            })
+            .catch(err => {
+                document.getElementById('loadingSpinner').innerHTML =
+                    '<span style="color:#d32f2f;">Fehler beim Laden: ' + err.message + '</span>';
+            });
+    }
+
+    loadData();
+    setInterval(loadData, REFRESH_INTERVAL);
+})();
+</script>
+{% endblock %}
