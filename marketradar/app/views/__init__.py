@@ -15,6 +15,7 @@ from .pages import (
     scrape_results,
     kpi_snapshots,
 )
+from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
 __all__ = [
     "PlatformViewSet",
@@ -33,4 +34,6 @@ __all__ = [
     "scrape",
     "scrape_results",
     "kpi_snapshots",
+    "debug_panel_page",  # DEBUG-PANEL — remove before production
+    "debug_panel_api",   # DEBUG-PANEL — remove before production
 ]
