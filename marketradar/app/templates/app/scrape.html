@@ -33,6 +33,17 @@
             <input class="search-input" type="url" id="scrape-target-url" placeholder="https://example-shop.de/produktseite" style="width:100%;">
         </div>
 
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Seitenumfang</label>
+            <select class="search-input" id="scrape-page-limit" style="width:100%;">
+                <option value="1">1 Seite</option>
+                <option value="3">3 Seiten</option>
+                <option value="5" selected>5 Seiten</option>
+                <option value="10">10 Seiten</option>
+                <option value="all">Alle verfuegbaren Seiten (bis Maximum)</option>
+            </select>
+        </div>
+
         <div style="display:flex;gap:0.75rem;">
             <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;">
                 <input type="checkbox" id="scrape-async">
@@ -119,6 +130,7 @@
             platform_id: parseInt(document.getElementById('scrape-platform').value),
             query: document.getElementById('scrape-query').value,
             target_url: document.getElementById('scrape-target-url').value,
+            page_limit: document.getElementById('scrape-page-limit').value,
         };
 
         btn.disabled = true;

@@ -25,15 +25,33 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
 
     ENGINE: str = ""
     MAX_PAGES: int = 10  # maximum pages to fetch per scrape
+    _request_max_pages: int | None = None
 
     # ── class-level rate-limiter state (shared by all SerpApi scrapers) ──
     _rate_lock = threading.Lock()
     _last_call_ts: float = 0.0
 
     # ── configurable defaults ────────────────────────────────────────────
-    @staticmethod
-    def _max_pages() -> int:
+    def _max_pages(self) -> int:
+        if self._request_max_pages is not None:
+            return self._request_max_pages
         return int(getattr(settings, "SCRAPER_MAX_PAGES", 10))
+
+    def set_max_pages(self, max_pages) -> None:
+        """Set per-request pagination limit; accepts int-like values or 'all'."""
+        if max_pages in (None, ""):
+            self._request_max_pages = None
+            return
+
+        hard_max = int(getattr(settings, "SCRAPER_HARD_MAX_PAGES", 50))
+        if isinstance(max_pages, str) and max_pages.strip().lower() == "all":
+            self._request_max_pages = hard_max
+            return
+
+        value = int(max_pages)
+        if value < 1:
+            raise ValueError("max_pages must be >= 1")
+        self._request_max_pages = min(value, hard_max)
 
     @staticmethod
     def _max_retries() -> int:

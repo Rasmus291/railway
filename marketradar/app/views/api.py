@@ -44,6 +44,7 @@ def trigger_scrape(request):
     query = request.data.get("query", "")
     target_url = (request.data.get("target_url") or "").strip()
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
+    page_limit = request.data.get("page_limit")
 
     if not scraper_key or not platform_id:
         return Response(
@@ -65,6 +66,15 @@ def trigger_scrape(request):
             {"error": f"Unknown scraper_key: {scraper_key}"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    if hasattr(scraper, "set_max_pages"):
+        try:
+            scraper.set_max_pages(page_limit)
+        except Exception as exc:
+            return Response(
+                {"error": f"Invalid page_limit: {exc}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     products, report = scraper.run(query, target_url=target_url)
 
@@ -125,6 +135,7 @@ def trigger_scrape(request):
             "duration_seconds": report.duration_seconds,
             "success": report.success,
             "kpis": _standard_platform_kpis(platform),
+            "page_limit": page_limit,
         },
         status=status.HTTP_201_CREATED,
     )
@@ -141,6 +152,7 @@ def trigger_scrape_async(request):
     query = request.data.get("query", "")
     target_url = (request.data.get("target_url") or "").strip()
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
+    page_limit = request.data.get("page_limit")
 
     if not scraper_key or not platform_id:
         return Response(
@@ -167,6 +179,8 @@ def trigger_scrape_async(request):
 
     def _run():
         scraper = registry.get_instance(scraper_key)
+        if hasattr(scraper, "set_max_pages"):
+            scraper.set_max_pages(page_limit)
         products, report = scraper.run(query, target_url=target_url)
 
         # Stage 1: Persist raw data
