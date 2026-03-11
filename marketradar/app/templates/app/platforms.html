@@ -1,13 +1,13 @@
 {% extends "app/base.html" %}
-{% block title %}Competitors – MarketRadar{% endblock %}
+{% block title %}Platforms – MarketRadar{% endblock %}
 
 {% block content %}
-<h1>Competitors</h1>
+<h1>Platforms</h1>
 
-<!-- Add Competitor Form -->
+<!-- Add Platform Form -->
 <div class="search-box" style="margin-bottom:1.5rem;">
-    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neuen Competitor anlegen</h3>
-    <form id="add-competitor-form" style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;">
+    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neue Platform anlegen</h3>
+    <form id="add-platform-form" style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;">
         <div style="flex:1;min-width:180px;">
             <label style="font-size:0.8rem;color:#666;">Name *</label>
             <input class="search-input" type="text" id="comp-name" required placeholder="z.B. Amazon DE">
@@ -25,7 +25,7 @@
     <p id="comp-msg" style="margin-top:0.5rem;font-size:0.85rem;"></p>
 </div>
 
-<!-- Competitor List -->
+<!-- Platform List -->
 <table class="rankings-table">
     <thead>
         <tr>
@@ -39,7 +39,7 @@
             <th>Aktionen</th>
         </tr>
     </thead>
-    <tbody id="competitors-body">
+    <tbody id="platforms-body">
         <tr><td colspan="8" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
@@ -48,16 +48,16 @@
 {% block extra_js %}
 <script>
 (function() {
-    var API = '/api/competitors/';
+    var API = '/api/platforms/';
 
-    function loadCompetitors() {
+    function loadPlatforms() {
         fetch(API)
             .then(r => r.json())
             .then(data => {
                 var rows = data.results || data;
-                var tbody = document.getElementById('competitors-body');
+                var tbody = document.getElementById('platforms-body');
                 if (!rows.length) {
-                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Competitors vorhanden</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Platforms vorhanden</td></tr>';
                     return;
                 }
                 tbody.innerHTML = '';
@@ -79,7 +79,7 @@
                 });
             })
             .catch(() => {
-                document.getElementById('competitors-body').innerHTML =
+                document.getElementById('platforms-body').innerHTML =
                     '<tr><td colspan="8" style="color:red;">Fehler beim Laden</td></tr>';
             });
     }
@@ -90,11 +90,11 @@
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
             body: JSON.stringify({is_active: newState})
         }).then(r => {
-            if (r.ok) loadCompetitors();
+            if (r.ok) loadPlatforms();
         });
     };
 
-    document.getElementById('add-competitor-form').addEventListener('submit', function(e) {
+    document.getElementById('add-platform-form').addEventListener('submit', function(e) {
         e.preventDefault();
         var msg = document.getElementById('comp-msg');
         var payload = {
@@ -109,9 +109,9 @@
         }).then(r => {
             if (r.ok) {
                 msg.style.color = '#28a745';
-                msg.textContent = '✓ Competitor angelegt!';
-                document.getElementById('add-competitor-form').reset();
-                loadCompetitors();
+                msg.textContent = '✓ Platform angelegt!';
+                document.getElementById('add-platform-form').reset();
+                loadPlatforms();
             } else {
                 return r.json().then(d => {
                     msg.style.color = '#dc3545';
@@ -135,7 +135,7 @@
         return d.innerHTML;
     }
 
-    loadCompetitors();
+    loadPlatforms();
 })();
 </script>
 {% endblock %}

@@ -17,7 +17,7 @@
         <button class="sidebar-toggle" id="sidebarToggle">☰</button>
     </div>
     <a href="{% url 'page-dashboard' %}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
-    <a href="{% url 'page-competitors' %}" class="sidebar-link {% if active_page == 'competitors' %}active{% endif %}">🏢 Competitors</a>
+    <a href="{% url 'page-platforms' %}" class="sidebar-link {% if active_page == 'platforms' %}active{% endif %}">🏢 Plattformen</a>
     <a href="{% url 'page-products' %}" class="sidebar-link {% if active_page == 'products' %}active{% endif %}">📦 Produkte</a>
     <a href="{% url 'page-scrape' %}" class="sidebar-link {% if active_page == 'scrape' %}active{% endif %}">🔍 Scrape starten</a>
     <a href="{% url 'page-scrape-results' %}" class="sidebar-link {% if active_page == 'scrape_results' %}active{% endif %}">📋 Scrape-Ergebnisse</a>

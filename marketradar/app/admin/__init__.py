@@ -1,10 +1,16 @@
 from django.contrib import admin
 
-from marketradar.app.models import Competitor, Product, ScrapeResult, KPISnapshot
+from marketradar.app.models import Brand, Platform, Product, ScrapeResult, KPISnapshot
 
 
-@admin.register(Competitor)
-class CompetitorAdmin(admin.ModelAdmin):
+@admin.register(Brand)
+class BrandAdmin(admin.ModelAdmin):
+    list_display = ["name", "created_at"]
+    search_fields = ["name"]
+
+
+@admin.register(Platform)
+class PlatformAdmin(admin.ModelAdmin):
     list_display = ["name", "scraper_key", "is_active", "created_at"]
     list_filter = ["is_active"]
     search_fields = ["name"]
@@ -12,15 +18,15 @@ class CompetitorAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ["name", "competitor", "price", "currency", "rating", "last_seen_at"]
-    list_filter = ["competitor", "currency", "category"]
-    search_fields = ["name", "external_id"]
+    list_display = ["name", "platform", "brand", "seller_name", "price", "currency", "rating", "last_seen_at"]
+    list_filter = ["platform", "currency", "category", "brand"]
+    search_fields = ["name", "external_id", "seller_name"]
 
 
 @admin.register(ScrapeResult)
 class ScrapeResultAdmin(admin.ModelAdmin):
     list_display = [
-        "competitor",
+        "platform",
         "status",
         "products_found",
         "products_new",
@@ -28,22 +34,22 @@ class ScrapeResultAdmin(admin.ModelAdmin):
         "duration_seconds",
         "scraped_at",
     ]
-    list_filter = ["status", "competitor"]
+    list_filter = ["status", "platform"]
 
 
 @admin.register(KPISnapshot)
 class KPISnapshotAdmin(admin.ModelAdmin):
     list_display = [
-        "competitor",
+        "platform",
         "product_count",
         "avg_price",
         "avg_rating",
         "total_reviews",
         "captured_at",
     ]
-    list_filter = ["competitor"]
+    list_filter = ["platform"]
     readonly_fields = [
-        "competitor",
+        "platform",
         "product_count",
         "avg_price",
         "min_price",

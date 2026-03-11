@@ -4,18 +4,18 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'marketradar.settings')
 import django
 django.setup()
 
-from marketradar.app.models import Competitor, KPISnapshot, Product
+from marketradar.app.models import Platform, KPISnapshot, Product
 
 
 def print_all_kpis():
-    """Print KPI snapshots per competitor."""
-    for competitor in Competitor.objects.all():
+    """Print KPI snapshots per platform."""
+    for platform in Platform.objects.all():
         print(f"\n{'='*80}")
-        print(f"Competitor: {competitor.name}  (scraper: {competitor.scraper_key})")
+        print(f"Platform: {platform.name}  (scraper: {platform.scraper_key})")
         print(f"{'='*80}")
 
         # KPI Snapshots
-        snapshots = competitor.kpi_snapshots.order_by('-captured_at')
+        snapshots = platform.kpi_snapshots.order_by('-captured_at')
         if snapshots.exists():
             print(f"\n  KPI Snapshots:")
             print(f"  {'Datum':<20} {'Produkte':>8} {'Avg Preis':>10} {'Min Preis':>10} {'Max Preis':>10} {'Avg Rating':>10} {'Reviews':>8}")
@@ -26,7 +26,7 @@ def print_all_kpis():
             print("  Keine KPI Snapshots vorhanden.")
 
         # Product Table
-        products = Product.objects.filter(competitor=competitor).order_by('rank', 'name')
+        products = Product.objects.filter(platform=platform).order_by('rank', 'name')
         if products.exists():
             print(f"\n  Produkte ({products.count()}):")
             print(f"  {'#':>4} {'Name':<40} {'Preis':>8} {'Rating':>7} {'Reviews':>8} {'Rank':>5} {'Rank-Kategorie':<25}")

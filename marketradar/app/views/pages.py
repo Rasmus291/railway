@@ -7,8 +7,8 @@ def dashboard(request):
     return render(request, "app/dashboard.html", {"active_page": "dashboard"})
 
 
-def competitors(request):
-    return render(request, "app/competitors.html", {"active_page": "competitors"})
+def platforms(request):
+    return render(request, "app/platforms.html", {"active_page": "platforms"})
 
 
 def products(request):

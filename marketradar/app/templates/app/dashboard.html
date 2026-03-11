@@ -7,8 +7,8 @@
 <!-- KPI Cards -->
 <div class="dashboard-grid" id="kpi-grid">
     <div class="dashboard-card">
-        <h3>Aktive Competitors</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-competitors">–</p>
+        <h3>Aktive Plattformen</h3>
+        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-platforms">–</p>
     </div>
     <div class="dashboard-card">
         <h3>Gesamte Produkte</h3>
@@ -32,12 +32,12 @@
     </div>
 </div>
 
-<!-- Competitor Comparison -->
-<h2 style="margin-bottom:1rem;">Competitor-Vergleich</h2>
+<!-- Platform Comparison -->
+<h2 style="margin-bottom:1rem;">Plattform-Vergleich</h2>
 <table class="rankings-table" id="comparison-table">
     <thead>
         <tr>
-            <th>Competitor</th>
+            <th>Plattform</th>
             <th>Produkte</th>
             <th>Ø Preis</th>
             <th>Ø Bewertung</th>
@@ -56,7 +56,7 @@
     fetch('/api/kpis/')
         .then(r => r.json())
         .then(data => {
-            document.getElementById('kpi-competitors').textContent = data.total_competitors ?? '–';
+            document.getElementById('kpi-platforms').textContent = data.total_platforms ?? data.total_competitors ?? '–';
             document.getElementById('kpi-products').textContent = data.total_products ?? '–';
             document.getElementById('kpi-scrapes').textContent = data.total_scrapes ?? '–';
             document.getElementById('kpi-avg-price').textContent = data.avg_price != null
@@ -68,7 +68,7 @@
                 ? '★ ' + parseFloat(data.avg_rating).toFixed(1) : '–';
         })
         .catch(() => {
-            document.getElementById('kpi-competitors').textContent = 'Fehler';
+            document.getElementById('kpi-platforms').textContent = 'Fehler';
         });
 
     // Load comparison

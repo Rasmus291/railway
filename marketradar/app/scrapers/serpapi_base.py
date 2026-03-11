@@ -160,7 +160,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                 page_size = len(items)
                 if page_size == 0:
                     break
-                next_start = (current_start or 0) + page_size
+                next_start = int(current_start or 0) + page_size
                 # If we got fewer items than expected, likely last page
                 if len(items) < 10:
                     break

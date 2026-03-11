@@ -1,4 +1,4 @@
-from .viewsets import CompetitorViewSet, ProductViewSet, ScrapeResultViewSet, KPISnapshotViewSet
+from .viewsets import PlatformViewSet, ProductViewSet, ScrapeResultViewSet, KPISnapshotViewSet
 from .api import (
     trigger_scrape,
     trigger_scrape_async,
@@ -9,7 +9,7 @@ from .api import (
 )
 from .pages import (
     dashboard,
-    competitors,
+    platforms,
     products,
     scrape,
     scrape_results,
@@ -17,7 +17,7 @@ from .pages import (
 )
 
 __all__ = [
-    "CompetitorViewSet",
+    "PlatformViewSet",
     "ProductViewSet",
     "ScrapeResultViewSet",
     "KPISnapshotViewSet",
@@ -28,7 +28,7 @@ __all__ = [
     "kpi_comparison",
     "health",
     "dashboard",
-    "competitors",
+    "platforms",
     "products",
     "scrape",
     "scrape_results",

@@ -4,16 +4,16 @@ from marketradar.app.models import KPISnapshot
 
 
 class KPISnapshotSerializer(serializers.ModelSerializer):
-    competitor_name = serializers.CharField(
-        source="competitor.name", read_only=True
+    platform_name = serializers.CharField(
+        source="platform.name", read_only=True
     )
 
     class Meta:
         model = KPISnapshot
         fields = [
             "id",
-            "competitor",
-            "competitor_name",
+            "platform",
+            "platform_name",
             "product_count",
             "avg_price",
             "min_price",

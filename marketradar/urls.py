@@ -19,7 +19,7 @@ from django.urls import path, include
 
 from marketradar.app.views import (
     dashboard,
-    competitors,
+    platforms,
     products,
     scrape,
     scrape_results,
@@ -32,7 +32,7 @@ urlpatterns = [
 
     # HTML pages
     path('', dashboard, name='page-dashboard'),
-    path('competitors/', competitors, name='page-competitors'),
+    path('platforms/', platforms, name='page-platforms'),
     path('products/', products, name='page-products'),
     path('scrape/', scrape, name='page-scrape'),
     path('scrape-results/', scrape_results, name='page-scrape-results'),

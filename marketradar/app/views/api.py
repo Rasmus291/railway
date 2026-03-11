@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 
-from marketradar.app.models import Competitor, Product, RawScrapeData, ScrapeResult
+from marketradar.app.models import Platform, Product, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
 
 
@@ -24,19 +24,19 @@ def trigger_scrape(request):
     """Run a scraper synchronously and persist results."""
     scraper_key = request.data.get("scraper_key")
     query = request.data.get("query", "")
-    competitor_id = request.data.get("competitor_id")
+    platform_id = request.data.get("platform_id")
 
-    if not scraper_key or not competitor_id:
+    if not scraper_key or not platform_id:
         return Response(
-            {"error": "scraper_key and competitor_id are required."},
+            {"error": "scraper_key and platform_id are required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     try:
-        competitor = Competitor.objects.get(pk=competitor_id)
-    except Competitor.DoesNotExist:
+        platform = Platform.objects.get(pk=platform_id)
+    except Platform.DoesNotExist:
         return Response(
-            {"error": "Competitor not found."}, status=status.HTTP_404_NOT_FOUND
+            {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
         )
 
     try:
@@ -51,7 +51,7 @@ def trigger_scrape(request):
 
     # Persist scrape result
     sr = ScrapeResult.objects.create(
-        competitor=competitor,
+        platform=platform,
         status="success" if report.success else "failed",
         products_found=report.products_found,
         duration_seconds=report.duration_seconds,
@@ -72,7 +72,7 @@ def trigger_scrape(request):
     updated_count = 0
     for p in products:
         _obj, created = Product.objects.update_or_create(
-            competitor=competitor,
+            platform=platform,
             external_id=p.external_id,
             defaults={
                 "name": p.name,
@@ -119,19 +119,19 @@ def trigger_scrape_async(request):
     """Kick off a scrape in a background thread and return immediately."""
     scraper_key = request.data.get("scraper_key")
     query = request.data.get("query", "")
-    competitor_id = request.data.get("competitor_id")
+    platform_id = request.data.get("platform_id")
 
-    if not scraper_key or not competitor_id:
+    if not scraper_key or not platform_id:
         return Response(
-            {"error": "scraper_key and competitor_id are required."},
+            {"error": "scraper_key and platform_id are required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     try:
-        competitor = Competitor.objects.get(pk=competitor_id)
-    except Competitor.DoesNotExist:
+        platform = Platform.objects.get(pk=platform_id)
+    except Platform.DoesNotExist:
         return Response(
-            {"error": "Competitor not found."}, status=status.HTTP_404_NOT_FOUND
+            {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
         )
 
     try:
@@ -142,7 +142,7 @@ def trigger_scrape_async(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    sr = ScrapeResult.objects.create(competitor=competitor, status="running")
+    sr = ScrapeResult.objects.create(platform=platform, status="running")
 
     def _run():
         scraper = registry.get_instance(scraper_key)
@@ -162,7 +162,7 @@ def trigger_scrape_async(request):
         updated_count = 0
         for p in products:
             _obj, created = Product.objects.update_or_create(
-                competitor=competitor,
+                platform=platform,
                 external_id=p.external_id,
                 defaults={
                     "name": p.name,
@@ -223,7 +223,7 @@ def available_scrapers(request):
 def kpis(request):
     """Return high-level KPIs across all products."""
     data = {
-        "total_competitors": Competitor.objects.filter(is_active=True).count(),
+        "total_platforms": Platform.objects.filter(is_active=True).count(),
         "total_products": Product.objects.count(),
         "total_scrapes": ScrapeResult.objects.count(),
     }
@@ -243,9 +243,9 @@ def kpis(request):
 
 @api_view(["GET"])
 def kpi_comparison(request):
-    """Return per-competitor KPIs for comparison."""
+    """Return per-platform KPIs for comparison."""
     rows = (
-        Competitor.objects.filter(is_active=True)
+        Platform.objects.filter(is_active=True)
         .annotate(
             product_count=Count("products"),
             avg_price=Avg("products__price"),

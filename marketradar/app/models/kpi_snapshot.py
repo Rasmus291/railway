@@ -2,15 +2,15 @@ from django.db import models
 
 
 class KPISnapshot(models.Model):
-    """Point-in-time snapshot of key performance indicators for a competitor.
+    """Point-in-time snapshot of key performance indicators for a platform.
 
-    One row is created per competitor after every successful scrape run so
+    One row is created per platform after every successful scrape run so
     that trends (price changes, rating evolution, product count) can be
     tracked over time.
     """
 
-    competitor = models.ForeignKey(
-        "app.Competitor",
+    platform = models.ForeignKey(
+        "app.Platform",
         on_delete=models.CASCADE,
         related_name="kpi_snapshots",
     )
@@ -66,24 +66,24 @@ class KPISnapshot(models.Model):
         ordering = ["-captured_at"]
         indexes = [
             models.Index(
-                fields=["competitor", "-captured_at"],
+                fields=["platform", "-captured_at"],
                 name="idx_kpi_comp_date",
             ),
         ]
 
     def __str__(self) -> str:
-        return f"KPI {self.competitor} @ {self.captured_at:%Y-%m-%d %H:%M}"
+        return f"KPI {self.platform} @ {self.captured_at:%Y-%m-%d %H:%M}"
 
     # ── factory helper ───────────────────────────────────────────────
     @classmethod
-    def create_from_competitor(cls, competitor, scrape_result=None):
+    def create_from_platform(cls, platform, scrape_result=None):
         """Aggregate current product data and persist a new snapshot.
 
-        Call after a successful scrape to record the competitor's KPIs.
+        Call after a successful scrape to record the platform's KPIs.
         """
         from django.db.models import Avg, Min, Max, Sum
 
-        products = competitor.products.all()
+        products = platform.products.all()
         aggregates = products.aggregate(
             avg_price=Avg("price"),
             min_price=Min("price"),
@@ -93,7 +93,7 @@ class KPISnapshot(models.Model):
         )
 
         return cls.objects.create(
-            competitor=competitor,
+            platform=platform,
             product_count=products.count(),
             avg_price=aggregates["avg_price"],
             min_price=aggregates["min_price"],

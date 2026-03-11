@@ -10,8 +10,8 @@
     <form id="scrape-form" style="display:flex;flex-direction:column;gap:0.75rem;">
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
             <div style="flex:1;min-width:200px;">
-                <label style="font-size:0.8rem;color:#666;">Competitor *</label>
-                <select class="search-input" id="scrape-competitor" required style="width:100%;">
+                <label style="font-size:0.8rem;color:#666;">Plattform *</label>
+                <select class="search-input" id="scrape-platform" required style="width:100%;">
                     <option value="">– Bitte wählen –</option>
                 </select>
             </div>
@@ -61,9 +61,9 @@
 {% block extra_js %}
 <script>
 (function() {
-    // Load competitors
-    fetch('/api/competitors/').then(r => r.json()).then(data => {
-        var sel = document.getElementById('scrape-competitor');
+    // Load platforms
+    fetch('/api/platforms/').then(r => r.json()).then(data => {
+        var sel = document.getElementById('scrape-platform');
         (data.results || data).forEach(function(c) {
             if (c.is_active) {
                 var o = document.createElement('option');
@@ -111,7 +111,7 @@
 
         var payload = {
             scraper_key: document.getElementById('scrape-scraper').value,
-            competitor_id: parseInt(document.getElementById('scrape-competitor').value),
+            platform_id: parseInt(document.getElementById('scrape-platform').value),
             query: document.getElementById('scrape-query').value,
         };
 

@@ -1,13 +1,13 @@
 from rest_framework import serializers
 
-from marketradar.app.models import Competitor
+from marketradar.app.models import Platform
 
 
-class CompetitorSerializer(serializers.ModelSerializer):
+class PlatformSerializer(serializers.ModelSerializer):
     product_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
-        model = Competitor
+        model = Platform
         fields = [
             "id",
             "name",
