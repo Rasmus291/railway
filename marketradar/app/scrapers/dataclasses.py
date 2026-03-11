@@ -15,6 +15,8 @@ class ScrapedProduct:
     rating: float | None = None
     review_count: int | None = None
     category: str = ""
+    rank: int | None = None
+    rank_category: str = ""
     extra_data: dict = field(default_factory=dict)
     raw_item: dict = field(default_factory=dict)
 

@@ -15,6 +15,8 @@ class Product(models.Model):
     rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     review_count = models.IntegerField(null=True, blank=True)
     category = models.CharField(max_length=255, blank=True, default="")
+    rank = models.PositiveIntegerField(null=True, blank=True, help_text="Product rank/position (e.g. Amazon BSR or search result position).")
+    rank_category = models.CharField(max_length=255, blank=True, default="", help_text="Category for the rank (e.g. Amazon BSR category).")
     extra_data = models.JSONField(default=dict, blank=True)
     first_seen_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField(auto_now=True)

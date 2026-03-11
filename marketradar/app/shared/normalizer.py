@@ -40,6 +40,8 @@ def normalize_product(product: ScrapedProduct) -> ScrapedProduct:
         rating=_clamp_rating(product.rating),
         review_count=_positive_or_none(product.review_count),
         category=_clean_text(product.category),
+        rank=_positive_or_none(product.rank),
+        rank_category=_clean_text(product.rank_category),
         extra_data=product.extra_data,
         raw_item=product.raw_item,
     )

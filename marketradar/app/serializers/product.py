@@ -20,6 +20,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "rating",
             "review_count",
             "category",
+            "rank",
+            "rank_category",
             "extra_data",
             "first_seen_at",
             "last_seen_at",

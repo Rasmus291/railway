@@ -23,7 +23,7 @@ class DemoScraper(BaseScraper):
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
         results: list[ScrapedProduct] = []
-        for ext_id, name, base_price in self._SAMPLE_PRODUCTS:
+        for idx, (ext_id, name, base_price) in enumerate(self._SAMPLE_PRODUCTS):
             noise = round(random.uniform(-2.0, 2.0), 2)
             raw = {
                 "id": ext_id,
@@ -41,6 +41,8 @@ class DemoScraper(BaseScraper):
                     rating=round(random.uniform(3.5, 5.0), 1),
                     review_count=random.randint(10, 500),
                     category="Demo",
+                    rank=idx + 1,
+                    rank_category="Demo",
                     raw_item=raw,
                 )
             )

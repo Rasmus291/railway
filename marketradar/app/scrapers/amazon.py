@@ -27,10 +27,13 @@ class AmazonScraper(SerpApiBaseScraper):
                     rating=_safe_float(item.get("rating")),
                     review_count=_safe_int(item.get("reviews")),
                     category="",
+                    rank=_safe_int(item.get("position")),
+                    rank_category=_extract_bsr_category(item),
                     extra_data={
                         "is_prime": item.get("is_prime", False),
                         "thumbnail": item.get("thumbnail", ""),
                         "bought_last_month": item.get("bought_last_month", ""),
+                        "bsr": item.get("best_sellers_rank", item.get("global_rating", "")),
                     },
                     raw_item=item,
                 )
@@ -62,6 +65,16 @@ def _safe_int(value) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _extract_bsr_category(item: dict) -> str:
+    """Extract BSR category from Amazon item data."""
+    bsr = item.get("best_sellers_rank")
+    if isinstance(bsr, list) and bsr:
+        return bsr[0].get("category", "")
+    if isinstance(bsr, dict):
+        return bsr.get("category", "")
+    return ""
 
 
 # Self-register

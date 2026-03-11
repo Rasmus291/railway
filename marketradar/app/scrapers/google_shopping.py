@@ -25,6 +25,8 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                     rating=_safe_float(item.get("rating")),
                     review_count=_safe_int(item.get("reviews")),
                     category=item.get("snippet", ""),
+                    rank=_safe_int(item.get("position")),
+                    rank_category="Google Shopping",
                     extra_data={
                         "source": item.get("source", ""),
                         "thumbnail": item.get("thumbnail", ""),
