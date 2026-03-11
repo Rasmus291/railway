@@ -28,6 +28,11 @@
             <input class="search-input" type="text" id="scrape-query" placeholder="z.B. Vitamin D3" style="width:100%;">
         </div>
 
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Ziel-URL (fuer Firecrawl)</label>
+            <input class="search-input" type="url" id="scrape-target-url" placeholder="https://example-shop.de/produktseite" style="width:100%;">
+        </div>
+
         <div style="display:flex;gap:0.75rem;">
             <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;">
                 <input type="checkbox" id="scrape-async">
@@ -113,6 +118,7 @@
             scraper_key: document.getElementById('scrape-scraper').value,
             competitor_id: parseInt(document.getElementById('scrape-competitor').value),
             query: document.getElementById('scrape-query').value,
+            target_url: document.getElementById('scrape-target-url').value,
         };
 
         btn.disabled = true;

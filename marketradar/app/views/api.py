@@ -15,6 +15,24 @@ from marketradar.app.models import Competitor, Product, RawScrapeData, ScrapeRes
 from marketradar.app.scrapers.registry import registry
 
 
+def _standard_competitor_kpis(competitor: Competitor) -> dict:
+    """Return the standard KPI block for one competitor."""
+    product_qs = Product.objects.filter(competitor=competitor)
+    product_agg = product_qs.aggregate(
+        total_products=Count("id"),
+        avg_price=Avg("price"),
+        avg_rating=Avg("rating"),
+        min_price=Min("price"),
+        max_price=Max("price"),
+    )
+    return {
+        "competitor_id": competitor.id,
+        "competitor_name": competitor.name,
+        "total_scrapes": ScrapeResult.objects.filter(competitor=competitor).count(),
+        **product_agg,
+    }
+
+
 # ------------------------------------------------------------------
 # trigger_scrape  (synchronous)
 # ------------------------------------------------------------------
@@ -24,6 +42,7 @@ def trigger_scrape(request):
     """Run a scraper synchronously and persist results."""
     scraper_key = request.data.get("scraper_key")
     query = request.data.get("query", "")
+    target_url = (request.data.get("target_url") or "").strip()
     competitor_id = request.data.get("competitor_id")
 
     if not scraper_key or not competitor_id:
@@ -47,7 +66,7 @@ def trigger_scrape(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    products, report = scraper.run(query)
+    products, report = scraper.run(query, target_url=target_url)
 
     # Persist scrape result
     sr = ScrapeResult.objects.create(
@@ -105,6 +124,7 @@ def trigger_scrape(request):
             "products_updated": updated_count,
             "duration_seconds": report.duration_seconds,
             "success": report.success,
+            "kpis": _standard_competitor_kpis(competitor),
         },
         status=status.HTTP_201_CREATED,
     )
@@ -119,6 +139,7 @@ def trigger_scrape_async(request):
     """Kick off a scrape in a background thread and return immediately."""
     scraper_key = request.data.get("scraper_key")
     query = request.data.get("query", "")
+    target_url = (request.data.get("target_url") or "").strip()
     competitor_id = request.data.get("competitor_id")
 
     if not scraper_key or not competitor_id:
@@ -146,7 +167,7 @@ def trigger_scrape_async(request):
 
     def _run():
         scraper = registry.get_instance(scraper_key)
-        products, report = scraper.run(query)
+        products, report = scraper.run(query, target_url=target_url)
 
         # Stage 1: Persist raw data
         for p in products:

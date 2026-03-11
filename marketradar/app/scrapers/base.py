@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+import inspect
 import time
 import logging
 
@@ -16,11 +17,11 @@ class BaseScraper(abc.ABC):
     SCRAPER_NAME: str = ""
 
     @abc.abstractmethod
-    def scrape(self, query: str) -> list[ScrapedProduct]:
+    def scrape(self, query: str, **kwargs) -> list[ScrapedProduct]:
         """Return a list of ScrapedProduct for the given *query*."""
         ...
 
-    def run(self, query: str) -> tuple[list[ScrapedProduct], ScrapeReport]:
+    def run(self, query: str, **kwargs) -> tuple[list[ScrapedProduct], ScrapeReport]:
         """Execute :meth:`scrape`, normalise, filter, and wrap in a ScrapeReport."""
         from marketradar.app.shared.normalizer import normalize_products
         from marketradar.app.shared.filters import apply_filters
@@ -28,7 +29,7 @@ class BaseScraper(abc.ABC):
 
         start = time.perf_counter()
         try:
-            raw_products = self.scrape(query)
+            raw_products = self._invoke_scrape(query, **kwargs)
             products = categorize_products(apply_filters(normalize_products(raw_products)))
             duration = time.perf_counter() - start
             report = ScrapeReport(
@@ -46,3 +47,18 @@ class BaseScraper(abc.ABC):
                 success=False,
             )
             return [], report
+
+    def _invoke_scrape(self, query: str, **kwargs) -> list[ScrapedProduct]:
+        """Call scrape() while only passing kwargs accepted by the scraper signature."""
+        if not kwargs:
+            return self.scrape(query)
+
+        signature = inspect.signature(self.scrape)
+        accepted_kwargs = {
+            key: value
+            for key, value in kwargs.items()
+            if key in signature.parameters and value not in (None, "")
+        }
+        if accepted_kwargs:
+            return self.scrape(query, **accepted_kwargs)
+        return self.scrape(query)
