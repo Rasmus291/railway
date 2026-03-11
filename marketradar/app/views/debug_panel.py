@@ -21,7 +21,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from marketradar.app.models import Competitor, Product, RawScrapeData, ScrapeResult, KPISnapshot
+from marketradar.app.models import Platform, Product, RawScrapeData, ScrapeResult, KPISnapshot
 from marketradar.app.scrapers.registry import registry
 from marketradar.app.shared.filters import _filters as registered_filters
 
@@ -47,22 +47,22 @@ def debug_panel_api(request):
     all_scrapers = registry.list_all()
     scrapers_info = []
     for key, cls in all_scrapers.items():
-        # Check if any active competitor uses this scraper
-        active_competitors = list(
-            Competitor.objects.filter(is_active=True, scraper_key=key)
+        # Check if any active platform uses this scraper
+        active_platforms = list(
+            Platform.objects.filter(is_active=True, scraper_key=key)
             .values_list("name", flat=True)
         )
         total_scrapes = ScrapeResult.objects.filter(
-            competitor__scraper_key=key
+            platform__scraper_key=key
         ).count()
         successful = ScrapeResult.objects.filter(
-            competitor__scraper_key=key, status="success"
+            platform__scraper_key=key, status="success"
         ).count()
         failed = ScrapeResult.objects.filter(
-            competitor__scraper_key=key, status="failed"
+            platform__scraper_key=key, status="failed"
         ).count()
         last_scrape = ScrapeResult.objects.filter(
-            competitor__scraper_key=key
+            platform__scraper_key=key
         ).order_by("-scraped_at").first()
 
         scrapers_info.append({
@@ -71,7 +71,7 @@ def debug_panel_api(request):
             "class": f"{cls.__module__}.{cls.__qualname__}",
             "is_serpapi": hasattr(cls, "ENGINE"),
             "engine": getattr(cls, "ENGINE", ""),
-            "active_competitors": active_competitors,
+            "active_platforms": active_platforms,
             "total_scrapes": total_scrapes,
             "successful_scrapes": successful,
             "failed_scrapes": failed,
@@ -93,8 +93,8 @@ def debug_panel_api(request):
     total_scrapes = ScrapeResult.objects.count()
     total_kpi_snapshots = KPISnapshot.objects.count()
 
-    products_by_competitor = list(
-        Product.objects.values("competitor__name")
+    products_by_platform = list(
+        Product.objects.values("platform__name")
         .annotate(count=Count("id"))
         .order_by("-count")
     )
@@ -113,10 +113,10 @@ def debug_panel_api(request):
 
     # ── 4. Recent scrape results (last 20) ──────────────────────────
     recent_scrapes = list(
-        ScrapeResult.objects.select_related("competitor")
+        ScrapeResult.objects.select_related("platform")
         .order_by("-scraped_at")[:20]
         .values(
-            "id", "competitor__name", "status", "products_found",
+            "id", "platform__name", "status", "products_found",
             "products_new", "products_updated", "duration_seconds",
             "error_message", "scraped_at",
         )
@@ -160,9 +160,9 @@ def debug_panel_api(request):
         "DATABASE_ENGINE": settings.DATABASES["default"]["ENGINE"],
     }
 
-    # ── 8. Competitors overview ─────────────────────────────────────
-    competitors = list(
-        Competitor.objects.annotate(
+    # ── 8. Platforms overview ───────────────────────────────────────────
+    platforms = list(
+        Platform.objects.annotate(
             product_count=Count("products", distinct=True),
             scrape_count=Count("scrape_results", distinct=True),
         ).values(
@@ -179,7 +179,7 @@ def debug_panel_api(request):
             "total_raw_records": total_raw,
             "total_scrapes": total_scrapes,
             "total_kpi_snapshots": total_kpi_snapshots,
-            "products_by_competitor": products_by_competitor,
+            "products_by_platform": products_by_platform,
             "scrapes_by_status": scrapes_by_status,
             "price_stats": price_stats,
         },
@@ -187,5 +187,5 @@ def debug_panel_api(request):
         "data_sample": data_sample,
         "scraped_product_fields": scraped_product_fields,
         "config": config,
-        "competitors": competitors,
+        "platforms": platforms,
     })
