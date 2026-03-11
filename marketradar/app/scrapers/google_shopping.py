@@ -22,7 +22,7 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                 ScrapedProduct(
                     external_id=str(item.get("product_id", item.get("position", ""))),
                     name=item.get("title", ""),
-                    url=item.get("link", ""),
+                    url=item.get("product_link", item.get("link", "")),
                     seller_name=item.get("source", ""),
                     price=_parse_price(item.get("extracted_price")),
                     currency=item.get("currency", "EUR"),

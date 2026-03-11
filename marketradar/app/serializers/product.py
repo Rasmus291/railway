@@ -1,4 +1,3 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from marketradar.app.models import Product
@@ -44,19 +43,42 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "first_seen_at", "last_seen_at"]
 
     def get_is_new(self, obj):
-        """Product is 'new' if first seen within the last 7 days."""
-        cutoff = timezone.now() - timezone.timedelta(days=7)
-        return obj.first_seen_at >= cutoff if obj.first_seen_at else False
+        """Product is 'new' if its most recent snapshot marked it as new."""
+        latest = (
+            obj.snapshots.order_by("-captured_at")
+            .values("is_new")
+            .first()
+        )
+        return latest["is_new"] if latest else False
 
     def get_price_change(self, obj):
-        """Return latest price delta from the most recent snapshot, or None."""
+        """Return latest price change info.
+
+        If a price_changed snapshot exists, return delta + previous.
+        Otherwise compare the last two distinct snapshot prices.
+        """
         snap = (
             obj.snapshots.filter(price_changed=True)
             .order_by("-captured_at")
-            .values("price_delta", "price_previous")
+            .values("price_delta", "price_previous", "captured_at")
             .first()
         )
-        return snap
+        if snap:
+            return snap
+
+        last_two = list(
+            obj.snapshots.exclude(price__isnull=True)
+            .order_by("-captured_at")
+            .values("price", "captured_at")[:2]
+        )
+        if len(last_two) == 2 and last_two[0]["price"] != last_two[1]["price"]:
+            delta = last_two[0]["price"] - last_two[1]["price"]
+            return {
+                "price_delta": delta,
+                "price_previous": last_two[1]["price"],
+                "captured_at": last_two[0]["captured_at"],
+            }
+        return None
 
     def get_rank_change(self, obj):
         """Return latest rank delta from the most recent snapshot, or None."""
