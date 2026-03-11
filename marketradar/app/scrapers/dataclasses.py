@@ -10,6 +10,7 @@ class ScrapedProduct:
     external_id: str
     name: str
     url: str = ""
+    seller_name: str = ""
     price: float | None = None
     currency: str = "EUR"
     rating: float | None = None

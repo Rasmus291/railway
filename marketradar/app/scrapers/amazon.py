@@ -23,6 +23,7 @@ class AmazonScraper(SerpApiBaseScraper):
                     external_id=item.get("asin", ""),
                     name=item.get("title", ""),
                     url=item.get("link", ""),
+                    seller_name=item.get("seller", "") or item.get("brand", ""),
                     price=_parse_price(
                         item.get("extracted_price", item.get("price"))
                     ),

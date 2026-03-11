@@ -20,6 +20,7 @@ class EbayScraper(SerpApiBaseScraper):
                     external_id=item.get("product_id", ""),
                     name=item.get("title", ""),
                     url=item.get("link", ""),
+                    seller_name=_extract_seller(item.get("seller")),
                     price=_parse_price(item.get("price")),
                     currency="EUR",
                     rating=_safe_float(item.get("rating")),
@@ -32,7 +33,6 @@ class EbayScraper(SerpApiBaseScraper):
                         "thumbnail": item.get("thumbnail", ""),
                         "shipping": _shipping_text(item.get("shipping")),
                         "quantity_sold": item.get("extracted_quantity_sold"),
-                        "seller": item.get("seller", {}),
                         "sponsored": item.get("sponsored", False),
                     },
                     raw_item=item,
@@ -55,6 +55,17 @@ def _parse_price(value) -> float | None:
         if "from" in value:
             return _safe_float(value["from"].get("extracted"))
     return None
+
+
+def _extract_seller(value) -> str:
+    """Extract seller name from eBay seller field (dict or string)."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return value.get("name", value.get("username", ""))
+    return str(value)
 
 
 def _shipping_text(value) -> str:

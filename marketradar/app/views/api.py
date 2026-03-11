@@ -106,8 +106,7 @@ def trigger_scrape(request):
             defaults={
                 "name": p.name,
                 "url": p.url,
-                "price": Decimal(str(p.price)) if p.price is not None else None,
-                "currency": p.currency,
+                    "seller_name": p.seller_name or "",
                 "rating": Decimal(str(p.rating)) if p.rating is not None else None,
                 "review_count": p.review_count,
                 "category": p.category,
@@ -207,6 +206,7 @@ def trigger_scrape_async(request):
                 defaults={
                     "name": p.name,
                     "url": p.url,
+                    "seller_name": p.seller_name or "",
                     "price": Decimal(str(p.price)) if p.price is not None else None,
                     "currency": p.currency,
                     "rating": Decimal(str(p.rating)) if p.rating is not None else None,
