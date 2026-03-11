@@ -137,16 +137,17 @@ def is_blocklisted(product: ScrapedProduct) -> bool:
 
 
 def lavita_keyword_filter(products: list[ScrapedProduct]) -> list[ScrapedProduct]:
-    """Dreistufiger Filter: Positiv-Match → Blockliste → Ergebnis."""
-    # Stufe 2: Nur relevante Produkte behalten
-    relevant = [p for p in products if matches_product_filter(p)]
-    # Stufe 3: Blockliste anwenden
-    result = [p for p in relevant if not is_blocklisted(p)]
+    """Filter: nur Blockliste anwenden, alles andere durchlassen.
+
+    Die Kategorisierung (flüssig, Pulver, Kapseln etc.) erfolgt separat
+    durch den Categorizer — hier wird nur Irrelevantes entfernt.
+    """
+    result = [p for p in products if not is_blocklisted(p)]
 
     removed = len(products) - len(result)
     if removed:
         logger.info(
-            "LaVita-Filter: %d von %d Produkten entfernt (nicht relevant)",
+            "LaVita-Filter: %d von %d Produkten entfernt (Blockliste)",
             removed, len(products),
         )
     return result
