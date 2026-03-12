@@ -21,34 +21,22 @@ from django.utils import timezone
 # ── Category matching → factor lookup ────────────────────────────────
 
 def _get_category_factors() -> dict[str, float]:
-    """Return category keyword → conversion factor mapping from settings."""
-    return getattr(settings, "SALES_ESTIMATION_CATEGORY_FACTORS", {
-        "buch": 10,
-        "bücher": 10,
-        "book": 10,
-        "ebook": 10,
-        "elektronik": 15,
-        "electronic": 15,
-        "computer": 15,
-        "handy": 15,
-        "phone": 15,
-        "laptop": 15,
-        "tablet": 15,
-        "nahrungsergänzung": 25,
-        "supplement": 25,
-        "vitamin": 25,
-        "mineral": 25,
-        "protein": 25,
-        "kapsel": 25,
-        "tablette": 25,
-        "pulver": 25,
-        "konzentrat": 25,
-        "mode": 30,
-        "kleidung": 30,
-        "fashion": 30,
-        "schuhe": 30,
-        "shoes": 30,
-    })
+    """Return category keyword → conversion factor mapping from settings.
+    Aktuell wird für alle Produkte ein Faktor von 1 verwendet (nur 8% Bewertungsquote).
+    Die bisherigen Kategorie-Faktoren sind auskommentiert.
+    """
+    # return getattr(settings, "SALES_ESTIMATION_CATEGORY_FACTORS", {
+    #     "nahrungsergänzung": 25,
+    #     "supplement": 25,
+    #     "vitamin": 25,
+    #     "mineral": 25,
+    #     "protein": 25,
+    #     "kapsel": 25,
+    #     "tablette": 25,
+    #     "pulver": 25,
+    #     "konzentrat": 25,
+    # })
+    return {"default": 1}
 
 
 def _get_default_factor() -> float:
@@ -57,14 +45,8 @@ def _get_default_factor() -> float:
 
 def _match_category_factor(category: str, product_name: str) -> float:
     """Find the best category factor by matching against category and name."""
-    factors = _get_category_factors()
-    text = f"{category} {product_name}".lower()
-
-    for keyword, factor in factors.items():
-        if keyword.lower() in text:
-            return factor
-
-    return _get_default_factor()
+    # Aktuell immer Faktor 1 (nur 8% Bewertungsquote)
+    return 1
 
 
 # ── Rating adjustment ────────────────────────────────────────────────
@@ -85,8 +67,8 @@ def _rating_adjustment(rating: float | Decimal | None, review_count: int) -> flo
     if r >= 4.8 and review_count > 50:
         return 0.85
     if r < 3.5:
-        return 1.2  # low rating = mostly real reviews
-    return 1.0
+        return 0.98  # low rating = mostly real reviews
+    return 0,97
 
 
 # ── Age factor ───────────────────────────────────────────────────────
@@ -132,7 +114,9 @@ def estimate_sales(
     r_adj = _rating_adjustment(rating, review_count)
     a_adj = _age_factor(first_seen_at, last_seen_at)
 
-    estimated = review_count * factor * r_adj * a_adj
+    # Nur 8% der Käufer geben eine Bewertung ab
+    buyer_count = review_count / 0.08  # entspricht review_count * 12.5
+    estimated = buyer_count * factor * r_adj * a_adj
     return max(1, round(estimated))
 
 
