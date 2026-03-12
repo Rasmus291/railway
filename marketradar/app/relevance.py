@@ -94,6 +94,10 @@ _NEGATIVE_KEYWORDS: list[str] = [
     # Reinigung / Haushalt
     "reiniger", "reinigungsmittel", "putzmittel",
     "spülmittel", "waschmittel", "entkalker",
+    # Getränke / Lebensmittel (keine NEM)
+    "capri sun", "capri-sun", "hohes c", "granini",
+    "valensina", "tropicana", "albi", "beckers bester",
+    "limonade", "eistee", "energydrink", "energy drink",
     # Sonstiges
     "biscuit", "keks",
 ]
@@ -132,8 +136,12 @@ _SEHR_STRENG_CAP = 3  # max score for non-liquid products
 # Books, accessories, etc. are never relevant competitors.
 
 _NON_PRODUCT_FORMS: list[str] = [
+    # Bücher
     "buch", "taschenbuch", "ratgeber", "hardcover", "paperback",
     "kochbuch", "arbeitsbuch",
+    # Getränke-Marken (keine NEM)
+    "capri sun", "capri-sun", "hohes c", "granini",
+    "valensina", "tropicana", "albi", "beckers bester",
 ]
 
 _NON_PRODUCT_PATTERN = re.compile(
