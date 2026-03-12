@@ -13,6 +13,7 @@ from rest_framework import status
 
 from marketradar.app.models import Platform, Product, ProductSnapshot, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
+from marketradar.app.search_backends import generate_all_variants
 from marketradar.app.shared.sales_estimator import estimate_sales_for_product
 
 
@@ -77,19 +78,60 @@ def trigger_scrape(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    products, report = scraper.run(query, target_url=target_url)
+    # Generate umlaut/ASCII variants and scrape each separately
+    expand_variants = request.data.get("expand_variants", True)
+    if expand_variants and query:
+        query_variants = generate_all_variants(query)
+    else:
+        query_variants = [query] if query else [""]
+
+    all_products: list = []
+    seen_external_ids: set = set()
+    product_source_queries: dict = {}  # external_id → list of query variants
+    total_duration = 0.0
+    all_success = True
+    errors: list[str] = []
+    variant_stats: list[dict] = []
+
+    for variant_query in query_variants:
+        products, report = scraper.run(variant_query, target_url=target_url)
+        total_duration += report.duration_seconds
+
+        if not report.success:
+            all_success = False
+            if report.error_message:
+                errors.append(f"{variant_query}: {report.error_message}")
+            continue
+
+        variant_new = 0
+        for p in products:
+            # Track which query variants found each product
+            product_source_queries.setdefault(p.external_id, []).append(variant_query)
+            if p.external_id not in seen_external_ids:
+                seen_external_ids.add(p.external_id)
+                all_products.append(p)
+                variant_new += 1
+
+        variant_stats.append({
+            "query": variant_query,
+            "found": report.products_found,
+            "unique_new": variant_new,
+        })
+
+    # Build combined report
+    combined_report_success = all_success or len(all_products) > 0
 
     # Persist scrape result
     sr = ScrapeResult.objects.create(
         platform=platform,
-        status="success" if report.success else "failed",
-        products_found=report.products_found,
-        duration_seconds=report.duration_seconds,
-        error_message=report.error_message,
+        status="success" if combined_report_success else "failed",
+        products_found=len(all_products),
+        duration_seconds=round(total_duration, 3),
+        error_message="; ".join(errors) if errors else "",
     )
 
     # Stage 1: Persist raw data
-    for p in products:
+    for p in all_products:
         if p.raw_item:
             RawScrapeData.objects.create(
                 scrape_result=sr,
@@ -100,7 +142,11 @@ def trigger_scrape(request):
     # Stage 2: Upsert products + create snapshots
     new_count = 0
     updated_count = 0
-    for p in products:
+    for p in all_products:
+        # Merge source queries into extra_data
+        extra = dict(p.extra_data or {})
+        extra["found_via_queries"] = product_source_queries.get(p.external_id, [])
+
         _obj, created = Product.objects.update_or_create(
             platform=platform,
             external_id=p.external_id,
@@ -118,7 +164,7 @@ def trigger_scrape(request):
                 "exact_sales": p.exact_sales,
                 "min_sales": p.min_sales,
                 "estimated_sales": p.estimated_sales,
-                "extra_data": p.extra_data,
+                "extra_data": extra,
                 "last_seen_at": timezone.now(),
             },
         )
@@ -145,13 +191,14 @@ def trigger_scrape(request):
     return Response(
         {
             "scrape_result_id": sr.id,
-            "products_found": report.products_found,
+            "products_found": len(all_products),
             "products_new": new_count,
             "products_updated": updated_count,
-            "duration_seconds": report.duration_seconds,
-            "success": report.success,
+            "duration_seconds": round(total_duration, 3),
+            "success": combined_report_success,
             "kpis": _standard_platform_kpis(platform),
             "page_limit": page_limit,
+            "variant_queries": variant_stats,
         },
         status=status.HTTP_201_CREATED,
     )
@@ -197,10 +244,35 @@ def trigger_scrape_async(request):
         scraper = registry.get_instance(scraper_key)
         if hasattr(scraper, "set_max_pages"):
             scraper.set_max_pages(page_limit)
-        products, report = scraper.run(query, target_url=target_url)
+
+        # Generate umlaut/ASCII variants and scrape each separately
+        query_variants = generate_all_variants(query) if query else [""]
+
+        all_products: list = []
+        seen_external_ids: set = set()
+        total_duration = 0.0
+        all_success = True
+        errors: list[str] = []
+
+        for variant_query in query_variants:
+            products, report = scraper.run(variant_query, target_url=target_url)
+            total_duration += report.duration_seconds
+
+            if not report.success:
+                all_success = False
+                if report.error_message:
+                    errors.append(f"{variant_query}: {report.error_message}")
+                continue
+
+            for p in products:
+                if p.external_id not in seen_external_ids:
+                    seen_external_ids.add(p.external_id)
+                    all_products.append(p)
+
+        combined_success = all_success or len(all_products) > 0
 
         # Stage 1: Persist raw data
-        for p in products:
+        for p in all_products:
             if p.raw_item:
                 RawScrapeData.objects.create(
                     scrape_result=sr,
@@ -211,7 +283,7 @@ def trigger_scrape_async(request):
         # Stage 2: Upsert products + create snapshots
         new_count = 0
         updated_count = 0
-        for p in products:
+        for p in all_products:
             _obj, created = Product.objects.update_or_create(
                 platform=platform,
                 external_id=p.external_id,
@@ -249,12 +321,12 @@ def trigger_scrape_async(request):
                 product=_obj, scrape_result=sr, is_new=created,
             )
 
-        sr.status = "success" if report.success else "failed"
-        sr.products_found = report.products_found
+        sr.status = "success" if combined_success else "failed"
+        sr.products_found = len(all_products)
         sr.products_new = new_count
         sr.products_updated = updated_count
-        sr.duration_seconds = report.duration_seconds
-        sr.error_message = report.error_message
+        sr.duration_seconds = round(total_duration, 3)
+        sr.error_message = "; ".join(errors) if errors else ""
         sr.save()
 
     thread = threading.Thread(target=_run, daemon=True)

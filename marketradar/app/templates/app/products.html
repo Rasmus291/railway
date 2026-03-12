@@ -70,6 +70,16 @@
     </div>
 </div>
 
+<!-- Variant breakdown (shown when searching with umlauts) -->
+<div id="variant-breakdown" style="display:none;margin-bottom:1rem;">
+    <div class="dashboard-card" style="padding:0.75rem 1rem;">
+        <h3 style="margin:0 0 0.5rem 0;font-size:0.9rem;color:#666;">
+            🔍 Suchergebnisse nach Schreibweise
+        </h3>
+        <div id="variant-list" style="display:flex;flex-wrap:wrap;gap:0.5rem;"></div>
+    </div>
+</div>
+
 <!-- Stats summary -->
 <div class="dashboard-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:1.5rem;" id="stats-grid">
     <div class="dashboard-card" style="text-align:center;">
@@ -183,6 +193,11 @@
     }
     loadStats();
 
+    // Track active variant filter (null = show all)
+    var activeVariantFilter = null;
+    var currentVariants = [];
+    var currentSearchTerm = '';
+
     window.loadProducts = function(url) {
         if (!url) {
             var params = new URLSearchParams();
@@ -195,9 +210,36 @@
             if (plat) params.set('platform', plat);
             if (cat) params.set('category', cat);
             if (seller) params.set('seller_name', seller);
-            if (search) params.set('search', search);
+
+            // Use search_exact when a variant chip is active
+            if (activeVariantFilter) {
+                params.set('search_exact', activeVariantFilter);
+            } else if (search) {
+                params.set('search', search);
+            }
             if (order) params.set('ordering', order);
             url = '/api/products/?' + params.toString();
+
+            currentSearchTerm = search;
+
+            // Fetch variant breakdown when searching (only on fresh search, not on chip click)
+            var variantPanel = document.getElementById('variant-breakdown');
+            if (search && !activeVariantFilter) {
+                fetch('/api/products/search-variants/?q=' + encodeURIComponent(search))
+                    .then(function(r) { return r.json(); })
+                    .then(function(variants) {
+                        currentVariants = variants;
+                        if (variants.length > 1) {
+                            renderVariantChips(variants, null);
+                            variantPanel.style.display = 'block';
+                        } else {
+                            variantPanel.style.display = 'none';
+                        }
+                    }).catch(function() { variantPanel.style.display = 'none'; });
+            } else if (!search && !activeVariantFilter) {
+                currentVariants = [];
+                variantPanel.style.display = 'none';
+            }
         }
 
         fetch(url).then(r => r.json()).then(data => {
@@ -221,6 +263,11 @@
             tbody.innerHTML = '';
             rows.forEach(function(p, i) {
                 var tr = document.createElement('tr');
+                
+                // Determine which variant matched this product
+                var matched = matchedVariant(p.name, currentVariants);
+                tr.setAttribute('data-product-name', p.name || '');
+                tr.setAttribute('data-matched-variant', matched || '');
 
                 // Build status badges
                 var badges = '';
@@ -264,11 +311,18 @@
                     }
                 }
 
+                // Build matched-variant label
+                var variantLabel = '';
+                if (matched && currentVariants.length > 1) {
+                    variantLabel = '<br><span style="font-size:0.65rem;background:#e3f2fd;color:#1565c0;padding:1px 5px;border-radius:4px;">Treffer: ' + esc(matched) + '</span>';
+                }
+
                 tr.innerHTML =
                     '<td>' + (i + 1) + '</td>' +
                     '<td>' + badges + '</td>' +
                     '<td><strong>' + esc(p.name) + '</strong>' +
                         (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" style="font-size:0.75rem;color:var(--lavita-blue);">Link ↗</a>' : '') +
+                        variantLabel +
                     '</td>' +
                     '<td style="font-size:0.8rem;">' + esc(p.canonical_id || p.external_id || '–') + '</td>' +
                     '<td>' + esc(p.platform_name) + '</td>' +
@@ -313,6 +367,71 @@
         var d = document.createElement('div');
         d.textContent = s || '';
         return d.innerHTML;
+    }
+
+    // Determine which variant matched a product name
+    function matchedVariant(productName, variants) {
+        if (!variants || variants.length <= 1) return null;
+        var name = (productName || '').toLowerCase();
+        // Check each variant - return the first one that's found in the name
+        for (var i = 0; i < variants.length; i++) {
+            if (name.indexOf(variants[i].variant.toLowerCase()) !== -1) {
+                return variants[i].variant;
+            }
+        }
+        return null;
+    }
+
+    // Render clickable variant chips with active state
+    function renderVariantChips(variants, activeVariant) {
+        var variantList = document.getElementById('variant-list');
+        variantList.innerHTML = '';
+
+        // "Alle" chip – shows combined results (with umlaut expansion)
+        var allChip = document.createElement('span');
+        var isAllActive = !activeVariant;
+        allChip.style.cssText = 'display:inline-flex;align-items:center;gap:0.3rem;padding:4px 10px;border-radius:12px;font-size:0.8rem;cursor:pointer;transition:all 0.2s;' +
+            (isAllActive
+                ? 'background:var(--lavita-blue);border:2px solid var(--lavita-blue);color:#fff;'
+                : 'background:#f5f5f5;border:2px solid #e0e0e0;color:#666;');
+        var totalCount = variants.reduce(function(s,v) { return s + v.count; }, 0);
+        allChip.innerHTML = '<strong>Alle Varianten</strong>' +
+            '<span style="background:' + (isAllActive ? '#fff' : '#bbb') +
+            ';color:' + (isAllActive ? 'var(--lavita-blue)' : '#fff') +
+            ';padding:1px 6px;border-radius:8px;font-size:0.7rem;font-weight:700;">' +
+            totalCount + '</span>';
+        allChip.onclick = function() {
+            activeVariantFilter = null;
+            renderVariantChips(variants, null);
+            loadProducts();
+        };
+        variantList.appendChild(allChip);
+
+        // Individual variant chips – each triggers a search_exact API call
+        variants.forEach(function(v) {
+            var chip = document.createElement('span');
+            var isActive = activeVariant === v.variant;
+            chip.style.cssText = 'display:inline-flex;align-items:center;gap:0.3rem;padding:4px 10px;border-radius:12px;font-size:0.8rem;cursor:pointer;transition:all 0.2s;' +
+                (isActive
+                    ? 'background:var(--lavita-blue);border:2px solid var(--lavita-blue);color:#fff;'
+                    : v.count > 0
+                        ? 'background:#e8f5e9;border:2px solid #a5d6a7;color:#2e7d32;'
+                        : 'background:#f5f5f5;border:2px solid #e0e0e0;color:#999;');
+            chip.innerHTML = '<strong>' + esc(v.variant) + '</strong>' +
+                '<span style="background:' + (isActive ? '#fff' : v.count > 0 ? '#2e7d32' : '#bbb') +
+                ';color:' + (isActive ? 'var(--lavita-blue)' : '#fff') +
+                ';padding:1px 6px;border-radius:8px;font-size:0.7rem;font-weight:700;">' +
+                v.count + '</span>';
+            chip.onclick = (function(variant) {
+                return function() {
+                    activeVariantFilter = variant;
+                    renderVariantChips(variants, variant);
+                    // Re-fetch from API with search_exact for this variant only
+                    loadProducts();
+                };
+            })(v.variant);
+            variantList.appendChild(chip);
+        });
     }
 
     loadProducts();

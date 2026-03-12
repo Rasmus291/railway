@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import operator
 from functools import reduce
+from itertools import product as iter_product
 
 from django.db.models import Q
+from django.db.models.expressions import RawSQL
 from rest_framework.filters import SearchFilter
 
 # ── Umlaut ↔ ASCII mappings ─────────────────────────────────────────
@@ -38,20 +40,106 @@ def _ascii_to_umlauts(text: str) -> str:
     return text
 
 
+def generate_all_variants(text: str) -> list[str]:
+    """Generate all 2^N umlaut/ASCII combinations for a search term.
+
+    For each umlaut (or ASCII digraph) found, generates both the umlaut
+    and ASCII form.  A word with N replaceable positions yields up to
+    2^N unique variants.
+
+    >>> sorted(generate_all_variants("Öl"))
+    ['Oel', 'Öl']
+    """
+    choice_points: list[tuple[int, int, list[str]]] = []
+    lower_text = text.lower()
+    i = 0
+
+    while i < len(text):
+        found = False
+
+        # Check for umlauts (single char → digraph)
+        for uml, asc in _UMLAUT_TO_ASCII:
+            if lower_text[i : i + len(uml)] == uml:
+                orig = text[i : i + len(uml)]
+                if text[i].isupper():
+                    alt = asc.upper() if uml == "ß" else asc[0].upper() + asc[1:]
+                else:
+                    alt = asc
+                choice_points.append((i, len(uml), [orig, alt]))
+                i += len(uml)
+                found = True
+                break
+
+        if found:
+            continue
+
+        # Check for ASCII digraphs (digraph → single char, skip ß/ss)
+        for uml, asc in _UMLAUT_TO_ASCII[:3]:
+            if lower_text[i : i + len(asc)] == asc:
+                orig = text[i : i + len(asc)]
+                alt = uml.upper() if text[i].isupper() else uml
+                choice_points.append((i, len(asc), [orig, alt]))
+                i += len(asc)
+                found = True
+                break
+
+        if not found:
+            i += 1
+
+    if not choice_points:
+        return [text]
+
+    variants: set[str] = set()
+    for combo in iter_product(*[cp[2] for cp in choice_points]):
+        parts: list[str] = []
+        prev_end = 0
+        for idx, (start, length, _) in enumerate(choice_points):
+            parts.append(text[prev_end:start])
+            parts.append(combo[idx])
+            prev_end = start + length
+        parts.append(text[prev_end:])
+        variants.add("".join(parts))
+
+    return sorted(variants)
+
+
 # ── Custom search filter ────────────────────────────────────────────
 
 
 class UmlautSearchFilter(SearchFilter):
     """Drop-in replacement for ``rest_framework.filters.SearchFilter``.
 
-    For every search term the user enters, we also query for the
-    umlaut and the ASCII variant so that *ä* matches *ae* and
+    For every search term the user enters, we also query for all
+    umlaut / ASCII combinations so that *ä* matches *ae* and
     vice-versa.
+
+    Pass ``?search_exact=term`` to search for exactly one variant
+    without umlaut expansion (used by the variant-chip UI).
     """
 
     def filter_queryset(self, request, queryset, view):
         search_fields = self.get_search_fields(view, request)
-        search_terms = self.get_search_terms(request)
+
+        # Check for exact (single-variant) search: filter by scrape source query
+        exact_term = request.query_params.get("search_exact", "").strip()
+        if exact_term:
+            # Filter products whose extra_data.found_via_queries contains this variant
+            # Use json_each() for SQLite compatibility (no __contains on JSONField)
+            tagged = queryset.filter(
+                pk__in=RawSQL(
+                    "SELECT id FROM app_product WHERE EXISTS "
+                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)",
+                    [exact_term],
+                )
+            )
+            if tagged.exists():
+                return tagged
+            # Fallback: name-based icontains for products scraped before tagging
+            search_terms = [exact_term]
+            expand_variants = False
+        else:
+            search_terms = self.get_search_terms(request)
+            expand_variants = True
 
         if not search_fields or not search_terms:
             return queryset
@@ -63,8 +151,11 @@ class UmlautSearchFilter(SearchFilter):
 
         conditions = []
         for term in search_terms:
-            # Build a set of unique search variants
-            variants = {term, _umlauts_to_ascii(term), _ascii_to_umlauts(term)}
+            if expand_variants:
+                # Build all 2^N umlaut/ASCII combinations
+                variants = generate_all_variants(term)
+            else:
+                variants = [term]
 
             or_queries = [
                 Q(**{lookup: variant})

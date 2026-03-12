@@ -1,9 +1,11 @@
-from django.db.models import Avg, Count, Min, Max
+from django.db.models import Avg, Count, Min, Max, Q
+from django.db.models.expressions import RawSQL
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from marketradar.app.models import Platform, Product, ProductSnapshot, ScrapeResult, KPISnapshot
+from marketradar.app.search_backends import generate_all_variants
 from marketradar.app.serializers import (
     PlatformSerializer,
     ProductSerializer,
@@ -104,6 +106,51 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             .order_by("-count")
         )
         return Response(list(sellers))
+
+    @action(detail=False, methods=["get"], url_path="search-variants")
+    def search_variants(self, request):
+        """Return per-variant result counts for a search term.
+
+        Counts are based on products whose ``extra_data.found_via_queries``
+        contains the variant (set during variant scraping).  Falls back to
+        name-based matching for products scraped before this feature.
+
+        GET /api/products/search-variants/?q=Nahrungsergänzungsmittel
+        →  [{"variant": "Nahrungsergänzungsmittel", "count": 30},
+            {"variant": "Nahrungsergaenzungsmittel", "count": 2}, …]
+        """
+        term = request.query_params.get("q", "").strip()
+        if not term:
+            return Response([])
+
+        variants = generate_all_variants(term)
+        qs_base = self.get_queryset()
+
+        result = []
+        for variant in variants:
+            # Primary: count products tagged with this query variant
+            # Use json_each() for SQLite compatibility (no __contains on JSONField)
+            count = qs_base.filter(
+                pk__in=RawSQL(
+                    "SELECT id FROM app_product WHERE EXISTS "
+                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)",
+                    [variant],
+                )
+            ).count()
+
+            # Fallback: if no tagged products, use name-based matching
+            if count == 0:
+                search_fields = self.search_fields or ["name"]
+                q = Q()
+                for field in search_fields:
+                    q |= Q(**{f"{field}__icontains": variant})
+                count = qs_base.filter(q).count()
+
+            result.append({"variant": variant, "count": count})
+
+        # Sort: highest count first, then alphabetically
+        result.sort(key=lambda x: (-x["count"], x["variant"]))
+        return Response(result)
 
 
 class ScrapeResultViewSet(viewsets.ReadOnlyModelViewSet):
