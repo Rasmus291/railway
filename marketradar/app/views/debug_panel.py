@@ -50,6 +50,7 @@ _PROVIDERS = [
         "fields": [
             _field("asin", "external_id", "str", "core", "Amazon Standard Identification Number"),
             _field("title", "name", "str", "core", "Produktname"),
+            _field("seller / brand", "seller_name", "str", "core", "Firmenname (Verkaeufer oder Marke)"),
             _field("link", "url", "str", "core", "Produkt-URL auf Amazon"),
             _field("extracted_price / price", "price", "float", "core", "Produktpreis; extracted_price bevorzugt"),
             _field("rating", "rating", "float", "core", "Durchschnittliche Kundenbewertung (0-5)"),

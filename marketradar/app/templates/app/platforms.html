@@ -43,6 +43,9 @@
         <tr><td colspan="8" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
+
+<!-- Per-Platform KPI Tables -->
+<div id="platform-kpi-tables" style="margin-top:2.5rem;"></div>
 {% endblock %}
 
 {% block extra_js %}
@@ -77,6 +80,7 @@
                         '</td>';
                     tbody.appendChild(tr);
                 });
+                buildKpiTables(rows);
             })
             .catch(() => {
                 document.getElementById('platforms-body').innerHTML =
@@ -133,6 +137,77 @@
         var d = document.createElement('div');
         d.textContent = s || '';
         return d.innerHTML;
+    }
+
+    // Build per-platform KPI tables
+    function buildKpiTables(platforms) {
+        var container = document.getElementById('platform-kpi-tables');
+        container.innerHTML = '';
+        platforms.forEach(function(p) {
+            var section = document.createElement('div');
+            section.style.marginBottom = '2rem';
+            var isAmazon = (p.scraper_key || '').toLowerCase().indexOf('amazon') !== -1;
+            var bsrHeader = isAmazon ? '<th>BSR</th>' : '';
+            section.innerHTML =
+                '<h2 style="margin-bottom:0.75rem;">' + esc(p.name) + ' – KPIs</h2>' +
+                '<table class="rankings-table" id="kpi-table-' + p.id + '">' +
+                    '<thead><tr>' +
+                        '<th>Eigen ID</th>' +
+                        '<th>Produktname</th>' +
+                        '<th>Link</th>' +
+                        '<th>Firmenname</th>' +
+                        '<th>Preis</th>' +
+                        '<th>Ø Bewertung</th>' +
+                        '<th>Anz. Bewertungen</th>' +
+                        '<th>Rank</th>' +
+                        bsrHeader +
+                        '<th>Gesch. Verkäufe</th>' +
+                    '</tr></thead>' +
+                    '<tbody>' +
+                        '<tr><td colspan="' + (isAmazon ? 10 : 9) + '" style="text-align:center;color:#888;">Lade…</td></tr>' +
+                    '</tbody>' +
+                '</table>';
+            container.appendChild(section);
+
+            // Fetch products for this platform
+            var colCount = isAmazon ? 10 : 9;
+            fetch('/api/products/?platform=' + p.id + '&ordering=rank&limit=100')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var rows = data.results || data;
+                    var tbody = section.querySelector('tbody');
+                    if (!rows.length) {
+                        tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="text-align:center;color:#888;">Keine Produkte</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = '';
+                    rows.forEach(function(prod) {
+                        var tr = document.createElement('tr');
+                        var bsrCell = isAmazon
+                            ? '<td>' + esc((prod.extra_data && prod.extra_data.bsr) ? '#' + prod.extra_data.bsr : '–') + '</td>'
+                            : '';
+                        var linkCell = prod.url
+                            ? '<td><a href="' + esc(prod.url) + '" target="_blank" title="' + esc(prod.url) + '">🔗</a></td>'
+                            : '<td>–</td>';
+                        tr.innerHTML =
+                            '<td>TODO</td>' +
+                            '<td>' + esc(prod.name) + '</td>' +
+                            linkCell +
+                            '<td>' + esc(prod.seller_name || prod.brand_name || '–') + '</td>' +
+                            '<td>' + (prod.price != null ? parseFloat(prod.price).toFixed(2) + ' ' + esc(prod.currency || '€') : '–') + '</td>' +
+                            '<td>' + (prod.rating != null ? '★ ' + parseFloat(prod.rating).toFixed(1) : '–') + '</td>' +
+                            '<td>' + (prod.review_count != null ? prod.review_count.toLocaleString('de-DE') : '–') + '</td>' +
+                            '<td>' + (prod.rank != null ? '#' + prod.rank : '–') + '</td>' +
+                            bsrCell +
+                            '<td>–</td>';
+                        tbody.appendChild(tr);
+                    });
+                })
+                .catch(function() {
+                    var tbody = section.querySelector('tbody');
+                    tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="color:red;">Fehler</td></tr>';
+                });
+        });
     }
 
     loadPlatforms();

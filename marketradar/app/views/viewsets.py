@@ -69,7 +69,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ProductSerializer
     filterset_fields = ["platform", "category", "currency", "seller_name"]
     search_fields = ["name", "external_id"]
-    ordering_fields = ["price", "rating", "last_seen_at"]
+    ordering_fields = ["price", "rating", "last_seen_at", "rank"]
 
     @action(detail=False, methods=["get"])
     def stats(self, request):
