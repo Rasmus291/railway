@@ -47,6 +47,7 @@ def trigger_scrape(request):
     target_url = (request.data.get("target_url") or "").strip()
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
     page_limit = request.data.get("page_limit")
+    enrich_details = request.data.get("enrich_details", False)
 
     if not scraper_key or not platform_id:
         return Response(
@@ -94,7 +95,7 @@ def trigger_scrape(request):
     variant_stats: list[dict] = []
 
     for variant_query in query_variants:
-        products, report = scraper.run(variant_query, target_url=target_url)
+        products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details)
         total_duration += report.duration_seconds
 
         if not report.success:
@@ -216,6 +217,7 @@ def trigger_scrape_async(request):
     target_url = (request.data.get("target_url") or "").strip()
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
     page_limit = request.data.get("page_limit")
+    enrich_details = request.data.get("enrich_details", False)
 
     if not scraper_key or not platform_id:
         return Response(
@@ -255,7 +257,7 @@ def trigger_scrape_async(request):
         errors: list[str] = []
 
         for variant_query in query_variants:
-            products, report = scraper.run(variant_query, target_url=target_url)
+            products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details)
             total_duration += report.duration_seconds
 
             if not report.success:
