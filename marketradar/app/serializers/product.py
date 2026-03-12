@@ -35,6 +35,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "exact_sales",
             "min_sales",
             "estimated_sales",
+            "estimated_sales_30d",
+            "estimated_sales_combined",
             "canonical_id",
             "extra_data",
             "manual_relevance",

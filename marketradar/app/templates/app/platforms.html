@@ -199,7 +199,7 @@
                             '<td>' + (prod.review_count != null ? prod.review_count.toLocaleString('de-DE') : '–') + '</td>' +
                             '<td>' + (prod.rank != null ? '#' + prod.rank : '–') + '</td>' +
                             bsrCell +
-                            '<td>–</td>';
+                            '<td>' + esc((prod.extra_data && prod.extra_data.bought_last_month) ? prod.extra_data.bought_last_month : '–') + '</td>';
                         tbody.appendChild(tr);
                     });
                 })
