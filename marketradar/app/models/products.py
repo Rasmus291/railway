@@ -30,6 +30,23 @@ class Product(models.Model):
     estimated_sales = models.PositiveIntegerField(null=True, blank=True, help_text="Estimated sales count calculated via estimation logic.")
     canonical_id = models.CharField(max_length=255, blank=True, default="", help_text="Internal canonical product ID for cross-platform matching.")
     extra_data = models.JSONField(default=dict, blank=True)
+
+    MANUAL_RELEVANCE_CHOICES = [
+        ("sehr_streng", "Sehr streng"),
+        ("streng", "Streng"),
+        ("normal", "Normal"),
+        ("locker", "Locker"),
+        ("sehr_locker", "Sehr locker"),
+        ("irrelevant", "Irrelevant"),
+    ]
+    manual_relevance = models.CharField(
+        max_length=20,
+        choices=MANUAL_RELEVANCE_CHOICES,
+        null=True,
+        blank=True,
+        help_text="Manual relevance override. Null = automatic scoring.",
+    )
+
     first_seen_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField(auto_now=True)
 
