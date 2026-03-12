@@ -54,6 +54,12 @@ class ProductSnapshot(models.Model):
     rating_previous = models.DecimalField(
         max_digits=3, decimal_places=1, null=True, blank=True,
     )
+    review_count_changed = models.BooleanField(default=False)
+    review_count_previous = models.IntegerField(null=True, blank=True)
+    review_count_delta = models.IntegerField(
+        null=True, blank=True,
+        help_text="Current review_count minus previous review_count.",
+    )
 
     captured_at = models.DateTimeField(auto_now_add=True)
 
@@ -93,6 +99,9 @@ class ProductSnapshot(models.Model):
         rank_delta = None
         rating_changed = False
         rating_previous = None
+        review_count_changed = False
+        review_count_previous = None
+        review_count_delta = None
 
         if prev and not is_new:
             # Price change detection
@@ -124,6 +133,16 @@ class ProductSnapshot(models.Model):
                 rating_changed = True
                 rating_previous = prev.rating
 
+            # Review count change detection
+            if prev.review_count is not None and product.review_count is not None:
+                if prev.review_count != product.review_count:
+                    review_count_changed = True
+                    review_count_previous = prev.review_count
+                    review_count_delta = product.review_count - prev.review_count
+            elif prev.review_count != product.review_count:
+                review_count_changed = True
+                review_count_previous = prev.review_count
+
         return cls.objects.create(
             product=product,
             scrape_result=scrape_result,
@@ -143,5 +162,8 @@ class ProductSnapshot(models.Model):
             rank_delta=rank_delta,
             rating_changed=rating_changed,
             rating_previous=rating_previous,
+            review_count_changed=review_count_changed,
+            review_count_previous=review_count_previous,
+            review_count_delta=review_count_delta,
             captured_at=None,  # auto_now_add handles this
         )

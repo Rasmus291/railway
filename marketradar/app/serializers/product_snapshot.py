@@ -31,6 +31,9 @@ class ProductSnapshotSerializer(serializers.ModelSerializer):
             "rank_delta",
             "rating_changed",
             "rating_previous",
+            "review_count_changed",
+            "review_count_previous",
+            "review_count_delta",
             "captured_at",
         ]
         read_only_fields = ["id", "captured_at"]

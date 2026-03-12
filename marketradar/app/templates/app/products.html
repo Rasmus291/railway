@@ -10,6 +10,10 @@
     .badge-rank-up { background:#28a745; color:#fff; }
     .badge-rank-down { background:#dc3545; color:#fff; }
 a    .badge-ad { background:#ff9800; color:#fff; }
+    .badge-irrelevant { background:#999; color:#fff; font-size:0.6rem; }
+    .badge-competitor { background:#e91e63; color:#fff; font-size:0.6rem; }
+    .badge-relevant-manual { background:#4caf50; color:#fff; font-size:0.6rem; }
+    .badge-irrelevant-manual { background:#555; color:#fff; font-size:0.6rem; }
     .badge-updated { background:var(--lavita-blue); color:#fff; }
     .change-indicator { font-size:0.75rem; display:block; margin-top:2px; }
     .change-up { color:#dc3545; }
@@ -48,6 +52,18 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             </select>
         </div>
         <div>
+            <label style="font-size:0.8rem;color:#666;">Relevanz</label>
+            <select class="search-input" id="filter-relevance" style="min-width:220px;">
+                <option value="">Aus — alles anzeigen</option>
+                <option value="-1">Sehr locker — nur extremen Quatsch entfernen</option>
+                <option value="0">Locker — Irrelevantes entfernen (WC, Möbel…)</option>
+                <option value="1" selected>Normal — nur Supplement-Produkte</option>
+                <option value="3">Streng — nur starke Supplement-Signale</option>
+                <option value="4">Sehr streng — nur direkte LaVita-Konkurrenten</option>
+            </select>
+            <a href="#" onclick="document.getElementById('relevance-legend').style.display=document.getElementById('relevance-legend').style.display==='none'?'block':'none';return false;" style="font-size:0.75rem;color:var(--lavita-blue);margin-left:4px;">ℹ️ Scoring-Info</a>
+        </div>
+        <div>
             <label style="font-size:0.8rem;color:#666;">Suche</label>
             <input class="search-input" type="text" id="filter-search" placeholder="Produktname…">
         </div>
@@ -81,6 +97,65 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     </div>
 </div>
 
+<!-- Relevance scoring legend (toggle) -->
+<div id="relevance-legend" style="display:none;margin-bottom:1.5rem;">
+    <div class="dashboard-card" style="padding:1rem 1.25rem;font-size:0.82rem;line-height:1.5;">
+        <h3 style="margin:0 0 0.75rem 0;font-size:0.95rem;">📊 Relevanz-Scoring — So wird der Score berechnet</h3>
+        <p style="margin:0 0 0.5rem 0;color:#555;">Jedes Produkt wird anhand seines Namens und seiner Kategorie automatisch bewertet. Keywords sind in Stufen gewichtet:</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem 1.5rem;">
+            <div>
+                <strong style="color:#e91e63;">Tier 3 — Sehr LaVita-spezifisch (+3 pro Treffer)</strong>
+                <div style="color:#666;margin-top:2px;">
+                    Mikronährstoffkonzentrat, Vitalstoffkonzentrat, Saftkonzentrat, Mikronährstoff, Vitalstoff<br>
+                    <em>Wettbewerber:</em> Orthomol, Juice Plus, FitLine, Cellagon, Regulatpro, Lebenskraftpur, Sunday Natural, Feel Natural
+                </div>
+            </div>
+            <div>
+                <strong style="color:#ff9800;">Tier 2 — Starke Supplement-Signale (+2 pro Treffer)</strong>
+                <div style="color:#666;margin-top:2px;">
+                    <em>Formen:</em> Nahrungsergänzung, Supplement, Multivitamin, Presslinge, Dragees<br>
+                    <em>Inhaltsstoffe:</em> Vitamin D/C/B, B12, Folsäure, Omega, Coenzym Q10, Probiotik<br>
+                    <em>Marken:</em> Nature Love, Doppelherz, Abtei, Cellavita, Centrum, Salus, Rabenhorst
+                </div>
+            </div>
+            <div>
+                <strong style="color:#4caf50;">Tier 1 — Schwache Signale (+1 pro Treffer)</strong>
+                <div style="color:#666;margin-top:2px;">
+                    Vitamin, Mineral, Nährstoff, Extrakt, Tropfen, Tabletten, Trinkampullen, Brausetabletten, Immunsystem, Vitalität, Stoffwechsel, Eisen, Zink, Magnesium, Superfood, Bio, Pflanzlich, Vegan
+                </div>
+            </div>
+            <div>
+                <strong style="color:#dc3545;">Negativ (-2 pro Treffer)</strong>
+                <div style="color:#666;margin-top:2px;">
+                    WC, Toilette, Bürostuhl, Sofa, Schrank, Bluse, Kleid, Reiniger, Kaminofen, Fliese, Laminat
+                </div>
+            </div>
+        </div>
+        <div style="margin-top:0.75rem;padding-top:0.5rem;border-top:1px solid #eee;">
+            <strong>Deckelungen:</strong>
+            <span style="color:#666;">
+                Nicht-flüssige Formen (Kapseln, Tabletten, Pulver, Granulat, Gummibärchen) → max Score 3 (nicht Sehr streng) &nbsp;|&nbsp;
+                Bücher/Ratgeber → max Score -1 (nur Sehr locker)
+            </span>
+        </div>
+        <div style="margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid #eee;">
+            <strong>Manuelle Überschreibung:</strong>
+            <span style="color:#666;">
+                Über das Dropdown in der Spalte „Relevanz" kann der automatische Score pro Produkt manuell überschrieben werden. Die Einstellung wird gespeichert und bleibt erhalten.
+            </span>
+        </div>
+        <div style="margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid #eee;">
+            <strong>Score in Klammern — „Auto (5)":</strong>
+            <span style="color:#666;">
+                Die Zahl in Klammern ist der automatisch berechnete Relevanz-Score des Produkts (Summe aller Tier-Treffer minus Negativ-Treffer, ggf. gedeckelt). Steht das Dropdown auf „Auto", wird dieser Score für die Filterung verwendet. Bei manueller Auswahl einer Stufe wird stattdessen ein fester Score gesetzt:
+            </span>
+            <div style="margin-top:4px;color:#666;">
+                🏆 Sehr streng = 4 &nbsp;|&nbsp; ⭐ Streng = 3 &nbsp;|&nbsp; ✓ Normal = 1 &nbsp;|&nbsp; ○ Locker = 0 &nbsp;|&nbsp; · Sehr locker = -1 &nbsp;|&nbsp; ✗ Irrelevant = -5
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Stats summary -->
 <div class="dashboard-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:1.5rem;" id="stats-grid">
     <div class="dashboard-card" style="text-align:center;">
@@ -111,6 +186,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         <tr>
             <th>#</th>
             <th>Status</th>
+            <th>Relevanz</th>
             <th>Produkt</th>
             <th>Eigen-ID</th>
             <th>Plattform</th>
@@ -128,7 +204,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="15" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="17" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -209,6 +285,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             var search = document.getElementById('filter-search').value;
             var order = document.getElementById('filter-ordering').value;
             var statusFilter = document.getElementById('filter-status').value;
+            var relevanceFilter = document.getElementById('filter-relevance').value;
             if (plat) params.set('platform', plat);
             if (cat) params.set('category', cat);
             if (seller) params.set('seller_name', seller);
@@ -220,6 +297,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 params.set('search', search);
             }
             if (order) params.set('ordering', order);
+            if (relevanceFilter !== '') params.set('relevance_min', relevanceFilter);
             url = '/api/products/?' + params.toString();
 
             currentSearchTerm = search;
@@ -257,7 +335,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -278,6 +356,9 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 }
                 if (p.extra_data && p.extra_data.is_ad) {
                     badges += '<span class="badge badge-ad">AD</span> ';
+                }
+                if (p.relevance === 'irrelevant') {
+                    badges += '<span class="badge badge-irrelevant" title="Score: ' + (p.relevance_score || 0) + '">IRRELEVANT</span> ';
                 }
                 if (p.price_change) {
                     var delta = parseFloat(p.price_change.price_delta);
@@ -322,9 +403,25 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     variantLabel = '<br><span style="font-size:0.65rem;background:#e3f2fd;color:#1565c0;padding:1px 5px;border-radius:4px;">Treffer: ' + esc(matched) + '</span>';
                 }
 
+                // Relevance cell: compact select for manual override
+                var manualVal = p.manual_relevance || '';
+                var relBg = {sehr_streng:'#fce4ec', streng:'#fff3e0', normal:'#e8f5e9', locker:'#e3f2fd', sehr_locker:'#f3e5f5', irrelevant:'#f5f5f5'};
+                var relSelect = '<select data-product-id="' + p.id + '" class="relevance-select" ' +
+                    'style="font-size:0.7rem;padding:1px 2px;width:100%;min-width:90px;border:1px solid #ccc;border-radius:3px;' +
+                    (relBg[manualVal] || '') + (manualVal && relBg[manualVal] ? 'background:' + relBg[manualVal] + ';' : '') + '">' +
+                    '<option value=""' + (manualVal === '' ? ' selected' : '') + '>Auto (' + (p.relevance_score || 0) + ')</option>' +
+                    '<option value="sehr_streng"' + (manualVal === 'sehr_streng' ? ' selected' : '') + '>🏆 Sehr streng</option>' +
+                    '<option value="streng"' + (manualVal === 'streng' ? ' selected' : '') + '>⭐ Streng</option>' +
+                    '<option value="normal"' + (manualVal === 'normal' ? ' selected' : '') + '>✓ Normal</option>' +
+                    '<option value="locker"' + (manualVal === 'locker' ? ' selected' : '') + '>○ Locker</option>' +
+                    '<option value="sehr_locker"' + (manualVal === 'sehr_locker' ? ' selected' : '') + '>· Sehr locker</option>' +
+                    '<option value="irrelevant"' + (manualVal === 'irrelevant' ? ' selected' : '') + '>✗ Irrelevant</option>' +
+                    '</select>';
+
                 tr.innerHTML =
                     '<td>' + (i + 1) + '</td>' +
                     '<td>' + badges + '</td>' +
+                    '<td>' + relSelect + '</td>' +
                     '<td><strong>' + esc(p.name) + '</strong>' +
                         (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" style="font-size:0.75rem;color:var(--lavita-blue);">Link ↗</a>' : '') +
                         variantLabel +
@@ -364,7 +461,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="15" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="17" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 
@@ -373,6 +470,32 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         d.textContent = s || '';
         return d.innerHTML;
     }
+
+    // Handle manual relevance changes via event delegation
+    document.getElementById('products-body').addEventListener('change', function(e) {
+        if (!e.target.classList.contains('relevance-select')) return;
+        var select = e.target;
+        var productId = select.getAttribute('data-product-id');
+        var value = select.value || null;
+        select.disabled = true;
+        fetch('/api/products/' + productId + '/set-relevance/', {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({manual_relevance: value})
+        }).then(function(r) { return r.json(); })
+        .then(function(data) {
+            select.disabled = false;
+            var bgMap = {sehr_streng:'#fce4ec', streng:'#fff3e0', normal:'#e8f5e9', locker:'#e3f2fd', sehr_locker:'#f3e5f5', irrelevant:'#f5f5f5'};
+            select.style.background = bgMap[value] || '';
+            // Update Auto label with new score
+            if (!value) {
+                select.options[0].text = 'Auto (' + data.relevance_score + ')';
+            }
+        }).catch(function() {
+            select.disabled = false;
+            alert('Fehler beim Speichern der Relevanz.');
+        });
+    });
 
     // Determine which variant matched a product name
     function matchedVariant(productName, variants) {

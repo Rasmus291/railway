@@ -14,7 +14,11 @@ from rest_framework import status
 from marketradar.app.models import Platform, Product, ProductSnapshot, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
 from marketradar.app.search_backends import generate_all_variants
-from marketradar.app.shared.sales_estimator import estimate_sales_for_product
+from marketradar.app.shared.sales_estimator import (
+    estimate_sales_for_product,
+    estimate_sales_30d_rolling,
+    estimate_sales_combined,
+)
 
 
 def _standard_platform_kpis(platform: Platform) -> dict:
@@ -174,16 +178,23 @@ def trigger_scrape(request):
         else:
             updated_count += 1
 
+        # Stage 3: Historical snapshot (must happen before estimation so deltas are available)
+        ProductSnapshot.create_from_scrape(
+            product=_obj, scrape_result=sr, is_new=created,
+        )
+
         # Estimate sales from review data
         est = estimate_sales_for_product(_obj)
         if est is not None:
             _obj.estimated_sales = est
-            _obj.save(update_fields=["estimated_sales"])
-
-        # Stage 3: Historical snapshot
-        ProductSnapshot.create_from_scrape(
-            product=_obj, scrape_result=sr, is_new=created,
-        )
+        est_30d = estimate_sales_30d_rolling(_obj)
+        if est_30d is not None:
+            _obj.estimated_sales_30d = est_30d
+        est_combined = estimate_sales_combined(_obj)
+        if est_combined is not None:
+            _obj.estimated_sales_combined = est_combined
+        if any(v is not None for v in (est, est_30d, est_combined)):
+            _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
 
     sr.products_new = new_count
     sr.products_updated = updated_count
@@ -312,16 +323,23 @@ def trigger_scrape_async(request):
             else:
                 updated_count += 1
 
+            # Stage 3: Historical snapshot (must happen before estimation so deltas are available)
+            ProductSnapshot.create_from_scrape(
+                product=_obj, scrape_result=sr, is_new=created,
+            )
+
             # Estimate sales from review data
             est = estimate_sales_for_product(_obj)
             if est is not None:
                 _obj.estimated_sales = est
-                _obj.save(update_fields=["estimated_sales"])
-
-            # Stage 3: Historical snapshot
-            ProductSnapshot.create_from_scrape(
-                product=_obj, scrape_result=sr, is_new=created,
-            )
+            est_30d = estimate_sales_30d_rolling(_obj)
+            if est_30d is not None:
+                _obj.estimated_sales_30d = est_30d
+            est_combined = estimate_sales_combined(_obj)
+            if est_combined is not None:
+                _obj.estimated_sales_combined = est_combined
+            if any(v is not None for v in (est, est_30d, est_combined)):
+                _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
 
         sr.status = "success" if combined_success else "failed"
         sr.products_found = len(all_products)
@@ -514,7 +532,14 @@ def quick_scrape(request):
         est = estimate_sales_for_product(_obj)
         if est is not None:
             _obj.estimated_sales = est
-            _obj.save(update_fields=["estimated_sales"])
+        est_30d = estimate_sales_30d_rolling(_obj)
+        if est_30d is not None:
+            _obj.estimated_sales_30d = est_30d
+        est_combined = estimate_sales_combined(_obj)
+        if est_combined is not None:
+            _obj.estimated_sales_combined = est_combined
+        if any(v is not None for v in (est, est_30d, est_combined)):
+            _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
 
     sr.products_new = new_count
     sr.products_updated = updated_count

@@ -1,10 +1,11 @@
 from django.db.models import Avg, Count, Min, Max, Q
 from django.db.models.expressions import RawSQL
-from rest_framework import viewsets
+from rest_framework import serializers as drf_serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from marketradar.app.models import Platform, Product, ProductSnapshot, ScrapeResult, KPISnapshot
+from marketradar.app.relevance import score_product, effective_score, MANUAL_RELEVANCE_SCORES
 from marketradar.app.search_backends import generate_all_variants
 from marketradar.app.serializers import (
     PlatformSerializer,
@@ -70,6 +71,32 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["platform", "category", "currency", "seller_name"]
     search_fields = ["name", "external_id"]
     ordering_fields = ["price", "rating", "last_seen_at", "rank"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+
+        # Relevance filter: ?relevance_min=<score_threshold>
+        # Filters products whose relevance score >= threshold.
+        # Levels:  -3 (sehr locker) → 0 (normal) → 2 (sehr streng)
+        rel_min = self.request.query_params.get("relevance_min", "").strip()
+        if rel_min:
+            try:
+                threshold = int(rel_min)
+                # Products with manual_relevance are checked via effective_score,
+                # others via automatic keyword scoring.
+                matching_ids = [
+                    pid for pid, name, cat, manual in
+                    Product.objects.values_list("id", "name", "category", "manual_relevance")
+                    if (
+                        MANUAL_RELEVANCE_SCORES.get(manual, score_product(name, cat))
+                        >= threshold
+                    )
+                ]
+                qs = qs.filter(id__in=matching_ids)
+            except ValueError:
+                pass  # ignore invalid values
+
+        return qs
 
     @action(detail=False, methods=["get"])
     def stats(self, request):
@@ -151,6 +178,29 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         # Sort: highest count first, then alphabetically
         result.sort(key=lambda x: (-x["count"], x["variant"]))
         return Response(result)
+
+    @action(detail=True, methods=["patch"], url_path="set-relevance")
+    def set_relevance(self, request, pk=None):
+        """Manually override relevance category for a product.
+
+        PATCH /api/products/<id>/set-relevance/
+        Body: {"manual_relevance": "competitor"|"relevant"|"irrelevant"|null}
+        """
+        product = self.get_object()
+        value = request.data.get("manual_relevance")
+        valid_values = [c[0] for c in Product.MANUAL_RELEVANCE_CHOICES] + [None]
+        if value not in valid_values:
+            return Response(
+                {"error": f"Invalid value. Choices: {valid_values}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        product.manual_relevance = value
+        product.save(update_fields=["manual_relevance"])
+        return Response({
+            "id": product.id,
+            "manual_relevance": product.manual_relevance,
+            "relevance_score": effective_score(product),
+        })
 
 
 class ScrapeResultViewSet(viewsets.ReadOnlyModelViewSet):

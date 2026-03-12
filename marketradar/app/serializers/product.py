@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from marketradar.app.models import Product
+from marketradar.app.relevance import score_product, relevance_label, effective_score
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -9,6 +10,8 @@ class ProductSerializer(serializers.ModelSerializer):
     is_new = serializers.SerializerMethodField()
     price_change = serializers.SerializerMethodField()
     rank_change = serializers.SerializerMethodField()
+    relevance = serializers.SerializerMethodField()
+    relevance_score = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -32,15 +35,33 @@ class ProductSerializer(serializers.ModelSerializer):
             "exact_sales",
             "min_sales",
             "estimated_sales",
+            "estimated_sales_30d",
+            "estimated_sales_combined",
             "canonical_id",
             "extra_data",
+            "manual_relevance",
             "first_seen_at",
             "last_seen_at",
             "is_new",
             "price_change",
             "rank_change",
+            "relevance",
+            "relevance_score",
         ]
         read_only_fields = ["id", "first_seen_at", "last_seen_at"]
+
+    def get_relevance(self, obj):
+        """Return relevance label based on effective score (manual or auto)."""
+        s = effective_score(obj)
+        if s > 0:
+            return "relevant"
+        elif s < 0:
+            return "irrelevant"
+        return "neutral"
+
+    def get_relevance_score(self, obj):
+        """Return effective relevance score (manual override or auto)."""
+        return effective_score(obj)
 
     def get_is_new(self, obj):
         """Product is 'new' if its most recent snapshot marked it as new."""
