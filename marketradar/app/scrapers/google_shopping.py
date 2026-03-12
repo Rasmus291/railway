@@ -14,13 +14,27 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
         items = self._search_all_pages(
             {"q": query, "gl": "de", "hl": "de"},
             results_key="shopping_results",
+            extra_results_keys=["ads"],
         )
         results: list[ScrapedProduct] = []
+        seen_ids: set[str] = set()
 
         for item in items:
+            ext_id = str(item.get("product_id", item.get("position", "")))
+            if ext_id in seen_ids:
+                continue
+            seen_ids.add(ext_id)
+
+            is_ad = item.get("_is_ad", False)
+            extra = {
+                "thumbnail": item.get("thumbnail", ""),
+            }
+            if is_ad:
+                extra["is_ad"] = True
+
             results.append(
                 ScrapedProduct(
-                    external_id=str(item.get("product_id", item.get("position", ""))),
+                    external_id=ext_id,
                     name=item.get("title", ""),
                     url=item.get("product_link", item.get("link", "")),
                     seller_name=item.get("source", ""),
@@ -30,10 +44,8 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                     review_count=_safe_int(item.get("reviews")),
                     category=item.get("snippet", ""),
                     rank=_safe_int(item.get("position")),
-                    rank_category="Google Shopping",
-                    extra_data={
-                        "thumbnail": item.get("thumbnail", ""),
-                    },
+                    rank_category="Google Shopping (Ad)" if is_ad else "Google Shopping",
+                    extra_data=extra,
                     raw_item=item,
                 )
             )

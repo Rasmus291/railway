@@ -140,12 +140,18 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
         # Should not happen, but guard against it
         raise last_exc  # type: ignore[misc]
 
-    def _search_all_pages(self, params: dict, results_key: str) -> list[dict]:
+    def _search_all_pages(
+        self,
+        params: dict,
+        results_key: str,
+        extra_results_keys: list[str] | None = None,
+    ) -> list[dict]:
         """Fetch all pages of results from SerpApi.
 
         Automatically paginates through all available pages using the
         ``serpapi_pagination`` metadata returned by SerpApi.
-        Returns a flat list of raw result dicts from *results_key*.
+        Returns a flat list of raw result dicts from *results_key*
+        (and optionally from *extra_results_keys* such as ``"ads"``).
         """
         all_items: list[dict] = []
         page = 0
@@ -154,7 +160,15 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
         while page < max_pages:
             raw = self._search(params)
             items = raw.get(results_key, [])
-            if not items:
+
+            # Also collect items from extra keys (e.g. ads)
+            extra_items: list[dict] = []
+            for key in extra_results_keys or []:
+                for item in raw.get(key, []):
+                    item["_source_key"] = key  # tag origin
+                    extra_items.append(item)
+
+            if not items and not extra_items:
                 break
 
             # Assign position across pages if not set
@@ -163,6 +177,14 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                 if "position" not in item:
                     item["position"] = offset + i + 1
             all_items.extend(items)
+
+            # Append extra items (ads etc.) with offset positions
+            offset = len(all_items)
+            for i, item in enumerate(extra_items):
+                if "position" not in item:
+                    item["position"] = offset + i + 1
+                item.setdefault("_is_ad", True)
+            all_items.extend(extra_items)
 
             logger.info(
                 "Page %d: got %d items (total so far: %d, engine=%s)",
