@@ -14,6 +14,7 @@ from rest_framework import status
 from marketradar.app.models import Platform, Product, ProductSnapshot, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
 from marketradar.app.search_backends import generate_all_variants
+from marketradar.app.shared.product_matcher import assign_canonical_id
 from marketradar.app.shared.sales_estimator import (
     estimate_sales_for_product,
     estimate_sales_30d_rolling,
@@ -196,6 +197,9 @@ def trigger_scrape(request):
         if any(v is not None for v in (est, est_30d, est_combined)):
             _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
 
+        # Cross-platform canonical ID assignment
+        assign_canonical_id(_obj)
+
     sr.products_new = new_count
     sr.products_updated = updated_count
     sr.save(update_fields=["products_new", "products_updated"])
@@ -340,6 +344,9 @@ def trigger_scrape_async(request):
                 _obj.estimated_sales_combined = est_combined
             if any(v is not None for v in (est, est_30d, est_combined)):
                 _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
+
+            # Cross-platform canonical ID assignment
+            assign_canonical_id(_obj)
 
         sr.status = "success" if combined_success else "failed"
         sr.products_found = len(all_products)
@@ -540,6 +547,9 @@ def quick_scrape(request):
             _obj.estimated_sales_combined = est_combined
         if any(v is not None for v in (est, est_30d, est_combined)):
             _obj.save(update_fields=["estimated_sales", "estimated_sales_30d", "estimated_sales_combined"])
+
+        # Cross-platform canonical ID assignment
+        assign_canonical_id(_obj)
 
     sr.products_new = new_count
     sr.products_updated = updated_count

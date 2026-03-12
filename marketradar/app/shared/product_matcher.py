@@ -1,0 +1,407 @@
+"""Cross-platform product matching via canonical IDs.
+
+PURPOSE:
+    The same physical product (e.g. "LaVita Vitalstoffkonzentrat 500ml") may
+    appear on multiple platforms (Amazon, eBay, shop websites) under different
+    names and external IDs.  This module assigns a shared `canonical_id` so
+    that all listings of the same product can be linked together.
+
+HOW IT WORKS:
+    When a product is scraped, it is compared against all existing products
+    from OTHER platforms.  A weighted score is computed from multiple signals
+    (name similarity, brand, price, quantity, category).  If the score exceeds
+    a threshold, the products are considered identical and share a canonical_id.
+
+MATCHING SIGNALS (configurable weights — see MATCH_WEIGHTS dict):
+    1. Name similarity  (40%) — fuzzy string comparison of product names
+    2. Brand match       (25%) — exact match of normalised brand/seller names
+    3. Price proximity   (15%) — price within ±15% tolerance
+    4. Quantity match    (15%) — extracted fill size / piece count from name
+    5. Category match     (5%) — same detected product category
+
+THRESHOLDS (see SCORE_THRESHOLDS dict):
+    - AUTO_MATCH  ≥ 0.75 → automatically link as same product
+    - LIKELY      ≥ 0.50 → could be reviewed manually (future feature)
+    - below 0.50         → considered different products
+
+TUNING:
+    To adjust the matching behaviour, modify the dictionaries below:
+    - MATCH_WEIGHTS   — change how much each signal contributes
+    - SCORE_THRESHOLDS — adjust when automatic linking happens
+    - PRICE_TOLERANCE  — how much prices can differ (±%)
+    - NAME_SIMILARITY_MIN — minimum name similarity to count as positive signal
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from difflib import SequenceMatcher
+
+# ═══════════════════════════════════════════════════════════════════════
+# CONFIGURATION — edit these to tune the matching behaviour
+# ═══════════════════════════════════════════════════════════════════════
+
+# How much each signal contributes to the overall score (must sum to 1.0).
+MATCH_WEIGHTS = {
+    "name":     0.40,   # Product name fuzzy similarity
+    "brand":    0.25,   # Brand / seller name match
+    "price":    0.15,   # Price proximity
+    "quantity": 0.15,   # Extracted quantity (ml, g, Stück, etc.)
+    "category": 0.05,   # Product form category (Kapseln, Pulver, etc.)
+}
+
+# Score thresholds for linking decisions.
+SCORE_THRESHOLDS = {
+    "auto_match": 0.75,   # ≥ this → automatically assign same canonical_id
+    "likely":     0.50,   # ≥ this → flag as probable match (future use)
+}
+
+# Price tolerance: products with prices within ±15% are considered similar.
+PRICE_TOLERANCE = 0.15
+
+# Minimum name similarity (0–1) to get a positive name score contribution.
+# Below this, the name signal contributes 0.
+NAME_SIMILARITY_MIN = 0.60
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# QUANTITY EXTRACTION
+# ═══════════════════════════════════════════════════════════════════════
+
+# Regex to find quantities like "500ml", "100 Kapseln", "1.5kg", "250 g"
+# Groups: (number, unit)
+_QUANTITY_RE = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*"
+    r"(ml|l|liter|cl|g|kg|mg|"
+    r"stück|stk|stk\.|st\.|"
+    r"kapseln|tabletten|tabs|"
+    r"capsules|tablets|caps|"
+    r"sachets?|beutel|portionen|"
+    r"ampullen|flaschen)",
+    re.IGNORECASE,
+)
+
+# Normalise units to a standard form for comparison.
+_UNIT_MAP = {
+    # volume
+    "ml": "ml", "cl": "ml", "l": "ml", "liter": "ml",
+    # weight
+    "mg": "mg", "g": "g", "kg": "g",
+    # pieces
+    "stück": "pcs", "stk": "pcs", "stk.": "pcs", "st.": "pcs",
+    "kapseln": "pcs", "tabletten": "pcs", "tabs": "pcs",
+    "capsules": "pcs", "tablets": "pcs", "caps": "pcs",
+    "sachet": "pcs", "sachets": "pcs", "beutel": "pcs",
+    "portionen": "pcs", "ampullen": "pcs", "flaschen": "pcs",
+}
+
+# Multipliers to convert all units within a group to the base unit.
+_UNIT_MULTIPLIER = {
+    # volume → ml
+    "cl": 10, "l": 1000, "liter": 1000,
+    # weight → base (mg stays mg, g stays g, kg → g)
+    "kg": 1000,
+}
+
+
+def extract_quantity(name: str) -> tuple[float, str] | None:
+    """Extract the first quantity (amount + normalised unit) from a product name.
+
+    Examples:
+        "LaVita 500ml"           → (500.0, "ml")
+        "Vitamin D3 120 Kapseln" → (120.0, "pcs")
+        "Protein Pulver 1.5 kg"  → (1500.0, "g")
+        "No quantity here"       → None
+
+    Returns:
+        (normalised_amount, base_unit) or None if no quantity found.
+    """
+    match = _QUANTITY_RE.search(name)
+    if not match:
+        return None
+
+    raw_amount = float(match.group(1).replace(",", "."))
+    raw_unit = match.group(2).lower()
+
+    base_unit = _UNIT_MAP.get(raw_unit, raw_unit)
+    multiplier = _UNIT_MULTIPLIER.get(raw_unit, 1)
+    normalised_amount = raw_amount * multiplier
+
+    return (normalised_amount, base_unit)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# INDIVIDUAL SIGNAL SCORERS
+# Each returns a float 0.0–1.0 representing how similar two products
+# are for that particular signal.
+# ═══════════════════════════════════════════════════════════════════════
+
+def _score_name(name_a: str, name_b: str) -> float:
+    """Fuzzy name similarity using SequenceMatcher.
+
+    Returns 1.0 for identical names, 0.0 if below NAME_SIMILARITY_MIN.
+    Names are lowercased and stripped before comparison.
+    """
+    a = name_a.strip().lower()
+    b = name_b.strip().lower()
+
+    if not a or not b:
+        return 0.0
+
+    ratio = SequenceMatcher(None, a, b).ratio()
+
+    # Below the minimum threshold → count as 0 (prevents weak matches
+    # from contributing to a misleadingly high overall score).
+    if ratio < NAME_SIMILARITY_MIN:
+        return 0.0
+
+    return ratio
+
+
+def _score_brand(brand_a: str, brand_b: str) -> float:
+    """Brand / seller name match.
+
+    Returns 1.0 for exact match (case-insensitive), 0.0 otherwise.
+    Both empty brands also return 0.0 (no signal, not a confirmation).
+    """
+    a = brand_a.strip().lower()
+    b = brand_b.strip().lower()
+
+    if not a or not b:
+        return 0.0  # missing brand = no signal
+
+    return 1.0 if a == b else 0.0
+
+
+def _score_price(price_a: float | None, price_b: float | None) -> float:
+    """Price proximity score.
+
+    Returns 1.0 if prices are identical, decays linearly to 0.0 at
+    PRICE_TOLERANCE distance.  Returns 0.0 if either price is missing.
+
+    Example with PRICE_TOLERANCE = 0.15:
+        €50 vs €50 → 1.0
+        €50 vs €55 → 0.33 (10% apart, scored as 1 - 0.10/0.15)
+        €50 vs €58 → 0.0  (16% apart, beyond tolerance)
+    """
+    if price_a is None or price_b is None:
+        return 0.0
+    if price_a <= 0 or price_b <= 0:
+        return 0.0
+
+    # Relative difference based on the average of both prices.
+    avg = (price_a + price_b) / 2
+    diff = abs(price_a - price_b) / avg
+
+    if diff > PRICE_TOLERANCE:
+        return 0.0
+
+    # Linear interpolation: 0% diff → 1.0, PRICE_TOLERANCE diff → 0.0
+    return 1.0 - (diff / PRICE_TOLERANCE)
+
+
+def _score_quantity(name_a: str, name_b: str) -> float:
+    """Quantity match based on extracted amounts from product names.
+
+    Returns 1.0 if both products have the same quantity in the same unit.
+    Returns 0.0 if quantities differ, units differ, or no quantity found.
+    """
+    qty_a = extract_quantity(name_a)
+    qty_b = extract_quantity(name_b)
+
+    if qty_a is None or qty_b is None:
+        return 0.0  # can't compare → no signal
+
+    amount_a, unit_a = qty_a
+    amount_b, unit_b = qty_b
+
+    # Different unit groups → definitely different products
+    if unit_a != unit_b:
+        return 0.0
+
+    # Exact amount match
+    if amount_a == amount_b:
+        return 1.0
+
+    # Allow small tolerance (±5%) for rounding differences
+    if amount_a > 0:
+        diff = abs(amount_a - amount_b) / amount_a
+        if diff <= 0.05:
+            return 0.9
+
+    return 0.0
+
+
+def _score_category(category_a: str, category_b: str) -> float:
+    """Category match.
+
+    Returns 1.0 if categories are identical, 0.0 otherwise.
+    Empty categories return 0.0 (no signal).
+    """
+    a = category_a.strip().lower()
+    b = category_b.strip().lower()
+
+    if not a or not b:
+        return 0.0
+
+    return 1.0 if a == b else 0.0
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# COMPOSITE MATCHING
+# ═══════════════════════════════════════════════════════════════════════
+
+def compute_match_score(product_a, product_b) -> float:
+    """Compute a weighted similarity score (0.0–1.0) between two products.
+
+    Each product can be a Django Product model instance or any object with
+    attributes: name, brand (or brand.name), seller_name, price, category.
+
+    The score is a weighted sum of individual signal scores, using the
+    weights defined in MATCH_WEIGHTS.
+    """
+    # Extract brand name from different possible shapes
+    brand_a = _get_brand_name(product_a)
+    brand_b = _get_brand_name(product_b)
+
+    price_a = float(product_a.price) if product_a.price is not None else None
+    price_b = float(product_b.price) if product_b.price is not None else None
+
+    scores = {
+        "name":     _score_name(product_a.name, product_b.name),
+        "brand":    _score_brand(brand_a, brand_b),
+        "price":    _score_price(price_a, price_b),
+        "quantity": _score_quantity(product_a.name, product_b.name),
+        "category": _score_category(product_a.category or "", product_b.category or ""),
+    }
+
+    # Weighted sum
+    total = sum(scores[k] * MATCH_WEIGHTS[k] for k in MATCH_WEIGHTS)
+    return round(total, 4)
+
+
+def _get_brand_name(product) -> str:
+    """Extract a brand name string from a product.
+
+    Handles both Django ORM objects (product.brand.name) and plain
+    objects (product.brand as string).  Falls back to seller_name.
+    """
+    # Try brand.name (Django FK)
+    brand = getattr(product, "brand", None)
+    if brand is not None:
+        if hasattr(brand, "name"):
+            return brand.name or ""
+        if isinstance(brand, str):
+            return brand
+
+    # Fallback: seller_name
+    return getattr(product, "seller_name", "") or ""
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# CANONICAL ID ASSIGNMENT
+# ═══════════════════════════════════════════════════════════════════════
+
+def find_best_match(product, candidates) -> tuple | None:
+    """Find the best matching candidate for a product.
+
+    Args:
+        product:    The product to match against.
+        candidates: Iterable of products from OTHER platforms.
+
+    Returns:
+        (best_candidate, score) if score ≥ auto_match threshold, else None.
+    """
+    best_score = 0.0
+    best_candidate = None
+
+    for candidate in candidates:
+        score = compute_match_score(product, candidate)
+        if score > best_score:
+            best_score = score
+            best_candidate = candidate
+
+    if best_score >= SCORE_THRESHOLDS["auto_match"]:
+        return (best_candidate, best_score)
+
+    return None
+
+
+def assign_canonical_id(product) -> str:
+    """Assign a canonical_id to a product by matching against other platforms.
+
+    Logic:
+        1. Look for products on OTHER platforms that might be the same product.
+        2. Pre-filter candidates by brand/category to keep it fast.
+        3. Score each candidate.
+        4. If a match is found (score ≥ threshold) → reuse its canonical_id.
+        5. No match → generate a new UUID as canonical_id.
+        6. Save the canonical_id to the product.
+
+    Returns:
+        The assigned canonical_id (existing or newly generated).
+    """
+    from marketradar.app.models import Product
+
+    # If already has a canonical_id, keep it (don't re-assign).
+    if product.canonical_id:
+        return product.canonical_id
+
+    # ── Build candidate pool: products from OTHER platforms ───────────
+    # Start broad, then narrow if too many candidates.
+    candidates = Product.objects.exclude(
+        platform=product.platform  # only other platforms
+    ).exclude(
+        canonical_id=""  # only products that already have a canonical_id
+    ).select_related("brand")
+
+    # Pre-filter by brand if available (major performance boost).
+    brand_name = _get_brand_name(product)
+    if brand_name:
+        from django.db.models import Q
+        candidates = candidates.filter(
+            Q(brand__name__iexact=brand_name) |
+            Q(seller_name__iexact=brand_name)
+        )
+
+    # Pre-filter by category if available.
+    if product.category:
+        candidates = candidates.filter(category=product.category)
+
+    # If still no candidates with canonical_ids, also check unlinked products.
+    if not candidates.exists():
+        candidates = Product.objects.exclude(
+            platform=product.platform
+        ).select_related("brand")
+
+        if brand_name:
+            from django.db.models import Q
+            candidates = candidates.filter(
+                Q(brand__name__iexact=brand_name) |
+                Q(seller_name__iexact=brand_name)
+            )
+        if product.category:
+            candidates = candidates.filter(category=product.category)
+
+    # ── Score candidates ─────────────────────────────────────────────
+    result = find_best_match(product, candidates[:500])  # cap for safety
+
+    if result:
+        matched_product, score = result
+        # Reuse the matched product's canonical_id.
+        # If the match itself doesn't have one yet, generate one for both.
+        if matched_product.canonical_id:
+            canonical_id = matched_product.canonical_id
+        else:
+            canonical_id = str(uuid.uuid4())
+            matched_product.canonical_id = canonical_id
+            matched_product.save(update_fields=["canonical_id"])
+    else:
+        # No match found → this is a unique product, assign new ID.
+        canonical_id = str(uuid.uuid4())
+
+    product.canonical_id = canonical_id
+    product.save(update_fields=["canonical_id"])
+
+    return canonical_id
