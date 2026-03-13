@@ -1,4 +1,5 @@
 from django.db import models
+from marketradar.app.signals import generate_canonical_id
 
 
 class Product(models.Model):
