@@ -18,6 +18,10 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     .change-indicator { font-size:0.75rem; display:block; margin-top:2px; }
     .change-up { color:#dc3545; }
     .change-down { color:#28a745; }
+    .btn-quick { padding:6px 14px; border-radius:20px; border:2px solid transparent; font-size:0.82rem; font-weight:600; cursor:pointer; transition:all .2s; background:#f0f0f0; color:#333; }
+    .btn-quick:hover { background:#e0e0e0; }
+    .btn-quick.active { background:var(--lavita-orange,#e87024); color:#fff; border-color:var(--lavita-orange,#e87024); }
+    .btn-quick-reset { background:transparent; border:2px solid #ccc; color:#888; }
 </style>
 
 <h1>Produkte</h1>
@@ -45,9 +49,12 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         </div>
         <div>
             <label style="font-size:0.8rem;color:#666;">Status</label>
-            <select class="search-input" id="filter-status" style="min-width:120px;">
+            <select class="search-input" id="filter-status" style="min-width:140px;">
                 <option value="">Alle</option>
-                <option value="new">Nur Neue</option>
+                <option value="new_3d">Neu (letzte 3 Tage)</option>
+                <option value="new_7d">Neu (letzte 7 Tage)</option>
+                <option value="new_30d">Neu (letzte 30 Tage)</option>
+                <option value="new_scrape">Neu (letzter Scrape)</option>
                 <option value="changed">Preis geändert</option>
             </select>
         </div>
@@ -87,7 +94,22 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     </div>
 </div>
 
-<!-- Variant breakdown (shown when searching with umlauts) -->
+<!-- Quick-Filter-Schaltflächen -->
+<div id="quick-filters" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center;">
+    <span style="font-size:0.8rem;color:#888;margin-right:4px;">Schnellfilter:</span>
+    <button class="btn-quick" id="qf-lavita-new"
+        onclick="quickFilter('new_3d','4')" title="Zeigt Produkte, die in den letzten 3 Tagen erstmals gesehen wurden und sehr hohe LaVita-Ähnlichkeit haben (Score ≥4)">
+        🚨 Neue LaVita-Konkurrenten (3T)
+    </button>
+    <button class="btn-quick" id="qf-lavita-30d"
+        onclick="quickFilter('new_30d','4')" title="LaVita-ähnliche Neuzugänge der letzten 30 Tage">
+        📅 LaVita-Konkurrenten (30T)
+    </button>
+    <button class="btn-quick btn-quick-reset" id="qf-reset"
+        onclick="quickFilterReset()" title="Alle Schnellfilter zurücksetzen">
+        × Zurücksetzen
+    </button>
+</div>
 <div id="variant-breakdown" style="display:none;margin-bottom:1rem;">
     <div class="dashboard-card" style="padding:0.75rem 1rem;">
         <h3 style="margin:0 0 0.5rem 0;font-size:0.9rem;color:#666;">
@@ -264,12 +286,45 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–';
             document.getElementById('stat-rating').textContent = s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–';
         });
-        // Count new products (first_seen within 7 days)
-        fetch('/api/product-snapshots/?is_new=true&limit=1').then(r => r.json()).then(data => {
-            document.getElementById('stat-new').textContent = data.count ?? '–';
+        // Count new products (first_seen within 7 days) via server-side filter
+        fetch('/api/products/?new_since=7').then(r => r.json()).then(data => {
+            document.getElementById('stat-new').textContent = data.count ?? (data.results ? data.results.length : '–');
         }).catch(() => { document.getElementById('stat-new').textContent = '–'; });
     }
     loadStats();
+
+    // Quick-filter button state management
+    var activeQuickFilter = null;
+    function _setQuickActive(id) {
+        ['qf-lavita-new','qf-lavita-30d'].forEach(function(btnId) {
+            var el = document.getElementById(btnId);
+            if (el) el.classList.toggle('active', btnId === id);
+        });
+        activeQuickFilter = id;
+    }
+
+    window.quickFilter = function(statusVal, relevanceVal) {
+        // Determine button id for active highlight
+        var btnMap = {
+            'new_3d|4': 'qf-lavita-new',
+            'new_30d|4': 'qf-lavita-30d',
+        };
+        var key = statusVal + '|' + relevanceVal;
+        _setQuickActive(btnMap[key] || null);
+
+        document.getElementById('filter-status').value = statusVal;
+        document.getElementById('filter-relevance').value = relevanceVal;
+        // Clear search / platform so results aren't unexpectedly narrow
+        loadProducts();
+    };
+
+    window.quickFilterReset = function() {
+        _setQuickActive(null);
+        document.getElementById('filter-status').value = '';
+        document.getElementById('filter-relevance').value = '1';
+        document.getElementById('filter-search').value = '';
+        loadProducts();
+    };
 
     // Track active variant filter (null = show all)
     var activeVariantFilter = null;
@@ -298,6 +353,10 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
             if (order) params.set('ordering', order);
             if (relevanceFilter !== '') params.set('relevance_min', relevanceFilter);
+            // Server-side new_since filter for time-based "new" options
+            if (statusFilter === 'new_3d') params.set('new_since', '3');
+            else if (statusFilter === 'new_7d') params.set('new_since', '7');
+            else if (statusFilter === 'new_30d') params.set('new_since', '30');
             url = '/api/products/?' + params.toString();
 
             currentSearchTerm = search;
@@ -327,8 +386,8 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             var tbody = document.getElementById('products-body');
             var statusFilter = document.getElementById('filter-status').value;
 
-            // Client-side filter for new/changed status
-            if (statusFilter === 'new') {
+            // Client-side filter for snapshot-based new/changed status
+            if (statusFilter === 'new_scrape') {
                 rows = rows.filter(function(p) { return p.is_new; });
             } else if (statusFilter === 'changed') {
                 rows = rows.filter(function(p) { return p.price_change != null; });
@@ -351,7 +410,12 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 
                 // Build status badges
                 var badges = '';
-                if (p.is_new) {
+                // Age-aware "NEU" badge: show for products first seen within 14 days
+                var daysOld = p.days_since_first_seen;
+                if (daysOld !== null && daysOld !== undefined && daysOld <= 14) {
+                    var ageLabel = daysOld === 0 ? 'heute' : daysOld + 'T';
+                    badges += '<span class="badge badge-new" title="Erstmals gesehen vor ' + daysOld + ' Tag(en)">🆕 NEU ' + ageLabel + '</span> ';
+                } else if (p.is_new) {
                     badges += '<span class="badge badge-new">NEU</span> ';
                 }
                 if (p.extra_data && p.extra_data.is_ad) {

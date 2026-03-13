@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 from django.db.models import Avg, Count, Min, Max, Q
 from django.db.models.expressions import RawSQL
+from django.utils import timezone
 from rest_framework import serializers as drf_serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -93,6 +96,16 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
                     )
                 ]
                 qs = qs.filter(id__in=matching_ids)
+            except ValueError:
+                pass  # ignore invalid values
+
+        # New-since filter: ?new_since=N  → products first_seen_at >= now - N days
+        new_since = self.request.query_params.get("new_since", "").strip()
+        if new_since:
+            try:
+                days = int(new_since)
+                cutoff = timezone.now() - timedelta(days=days)
+                qs = qs.filter(first_seen_at__gte=cutoff)
             except ValueError:
                 pass  # ignore invalid values
 
