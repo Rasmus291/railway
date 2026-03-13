@@ -12,6 +12,7 @@ class ProductSerializer(serializers.ModelSerializer):
     rank_change = serializers.SerializerMethodField()
     relevance = serializers.SerializerMethodField()
     relevance_score = serializers.SerializerMethodField()
+    days_since_first_seen = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -43,6 +44,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "first_seen_at",
             "last_seen_at",
             "is_new",
+            "days_since_first_seen",
             "price_change",
             "rank_change",
             "relevance",
@@ -71,6 +73,13 @@ class ProductSerializer(serializers.ModelSerializer):
             .first()
         )
         return latest["is_new"] if latest else False
+
+    def get_days_since_first_seen(self, obj):
+        """Integer: how many full days since first_seen_at (0 = today)."""
+        from django.utils import timezone
+        if not obj.first_seen_at:
+            return None
+        return (timezone.now() - obj.first_seen_at).days
 
     def get_price_change(self, obj):
         """Return latest price change info.

@@ -157,10 +157,19 @@ def trigger_scrape(request):
     # Stage 2: Upsert products + create snapshots
     new_count = 0
     updated_count = 0
+    now_iso = timezone.now().isoformat()
     for p in all_products:
         # Merge source queries into extra_data
         extra = dict(p.extra_data or {})
         extra["found_via_queries"] = product_source_queries.get(p.external_id, [])
+
+        # Track per-keyword first-seen timestamps (set once only, never overwritten).
+        # This powers "first time a keyword found this product" queries.
+        kw_first_seen = extra.get("keyword_first_seen", {})
+        for variant in product_source_queries.get(p.external_id, []):
+            if variant not in kw_first_seen:
+                kw_first_seen[variant] = now_iso
+        extra["keyword_first_seen"] = kw_first_seen
 
         _obj, created = Product.objects.update_or_create(
             platform=platform,
