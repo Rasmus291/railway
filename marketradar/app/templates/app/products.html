@@ -221,12 +221,13 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             <th>Mind. verkauft</th>
             <th>Genaue Verkäufe</th>
             <th>Geschätzte Verkäufe</th>
+            <th>Gesch. Monat</th>
             <th>Kategorie</th>
             <th>Zuletzt gesehen</th>
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="17" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="18" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -394,7 +395,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="18" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -501,6 +502,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<td>' + (p.min_sales != null ? p.min_sales.toLocaleString('de-DE') + '+' : '–') + '</td>' +
                     '<td>' + (p.exact_sales != null ? p.exact_sales.toLocaleString('de-DE') : '–') + '</td>' +
                     '<td>' + (p.estimated_sales != null ? p.estimated_sales.toLocaleString('de-DE') : '–') + '</td>' +
+                    '<td>' + buildMonthlyEstimate(p) + '</td>' +
                     '<td>' + esc(p.category || '–') + '</td>' +
                     '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
                 tbody.appendChild(tr);
@@ -525,7 +527,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="17" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="18" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 
@@ -535,23 +537,55 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         return d.innerHTML;
     }
 
-    // Build the BSR cell: show dropdown when multiple categories exist
+    // Build estimated monthly sales cell — show all available sources
+    function buildMonthlyEstimate(p) {
+        var parts = [];
+
+        // Amazon badge: verified monthly floor
+        if (p.min_sales != null) {
+            parts.push('<span style="color:#1565c0;font-weight:600;">' + p.min_sales.toLocaleString('de-DE') + '+</span>' +
+                ' <span style="font-size:0.6rem;color:#888;">Amazon</span>');
+        }
+
+        // 30-day rolling estimate from review deltas
+        if (p.estimated_sales_30d != null) {
+            parts.push('<span style="color:#2e7d32;">' + p.estimated_sales_30d.toLocaleString('de-DE') + '</span>' +
+                ' <span style="font-size:0.6rem;color:#888;">30T-Delta</span>');
+        }
+
+        // Calculated: estimated_sales (total) / months tracked
+        if (p.estimated_sales != null && p.first_seen_at) {
+            var msAge = Date.now() - new Date(p.first_seen_at).getTime();
+            var months = Math.max(1, msAge / (30 * 24 * 3600 * 1000));
+            var monthly = Math.round(p.estimated_sales / months);
+            parts.push('<span style="color:#666;">' + monthly.toLocaleString('de-DE') + '</span>' +
+                ' <span style="font-size:0.6rem;color:#aaa;">hochgerechnet</span>');
+        }
+
+        return parts.length ? parts.join('<br>') : '–';
+    }
+
+    // Build the BSR cell: interactive category selector with prominent rank display
     function buildBsrCell(p) {
         var bsrCats = (p.extra_data && p.extra_data.bsr_categories) || [];
-        // If BSR categories are available, show them with a selector
         if (bsrCats.length > 1) {
+            var uid = 'bsr-' + p.id;
+            var firstRank = bsrCats[0].rank != null ? '#' + bsrCats[0].rank.toLocaleString('de-DE') : '–';
             var options = '';
             for (var i = 0; i < bsrCats.length; i++) {
                 var cat = bsrCats[i];
-                var rankStr = cat.rank != null ? '#' + cat.rank.toLocaleString('de-DE') : '–';
-                options += '<option value="' + i + '">' + esc(cat.category) + ' — ' + rankStr + '</option>';
+                options += '<option value="' + i + '" data-rank="' + (cat.rank != null ? cat.rank : '') + '">' + esc(cat.category) + '</option>';
             }
-            return '<select style="font-size:0.72rem;padding:2px 4px;border:1px solid #ccc;border-radius:3px;max-width:220px;width:100%;">' +
-                options + '</select>';
+            return '<div style="text-align:center;">' +
+                '<span id="' + uid + '" style="font-weight:700;font-size:0.95rem;display:block;margin-bottom:2px;">' + firstRank + '</span>' +
+                '<select class="bsr-cat-select" data-rank-id="' + uid + '" ' +
+                    'style="font-size:0.68rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;width:100%;background:#f8f9fa;">' +
+                    options + '</select></div>';
         } else if (bsrCats.length === 1) {
             var cat = bsrCats[0];
             var rankStr = cat.rank != null ? '#' + cat.rank.toLocaleString('de-DE') : '–';
-            return rankStr + ' <span style="font-size:0.7rem;color:#888;">(' + esc(cat.category) + ')</span>';
+            return '<div style="text-align:center;"><span style="font-weight:700;font-size:0.95rem;">' + rankStr + '</span>' +
+                '<br><span style="font-size:0.65rem;color:#888;">' + esc(cat.category) + '</span></div>';
         }
         // Fallback: show search position + rank_category if available
         if (p.rank != null) {
@@ -584,6 +618,17 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             select.disabled = false;
             alert('Fehler beim Speichern der Relevanz.');
         });
+    });
+
+    // Handle BSR category dropdown change: update rank display
+    document.getElementById('products-body').addEventListener('change', function(e) {
+        if (!e.target.classList.contains('bsr-cat-select')) return;
+        var sel = e.target;
+        var rankSpan = document.getElementById(sel.getAttribute('data-rank-id'));
+        if (!rankSpan) return;
+        var opt = sel.options[sel.selectedIndex];
+        var rank = opt.getAttribute('data-rank');
+        rankSpan.textContent = rank ? '#' + parseInt(rank).toLocaleString('de-DE') : '–';
     });
 
     // Determine which variant matched a product name

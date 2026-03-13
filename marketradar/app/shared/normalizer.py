@@ -43,6 +43,9 @@ def normalize_product(product: ScrapedProduct) -> ScrapedProduct:
         category=_clean_text(product.category),
         rank=_positive_or_none(product.rank),
         rank_category=_clean_text(product.rank_category),
+        exact_sales=product.exact_sales,
+        min_sales=product.min_sales,
+        estimated_sales=product.estimated_sales,
         extra_data=product.extra_data,
         raw_item=product.raw_item,
     )

@@ -142,18 +142,24 @@
     function buildBsrCellPlatform(p) {
         var bsrCats = (p.extra_data && p.extra_data.bsr_categories) || [];
         if (bsrCats.length > 1) {
+            var uid = 'bsr-plat-' + p.id;
+            var firstRank = bsrCats[0].rank != null ? '#' + bsrCats[0].rank.toLocaleString('de-DE') : '–';
             var opts = '';
             for (var i = 0; i < bsrCats.length; i++) {
                 var c = bsrCats[i];
-                var r = c.rank != null ? '#' + c.rank.toLocaleString('de-DE') : '–';
-                opts += '<option>' + esc(c.category) + ' — ' + r + '</option>';
+                opts += '<option value="' + i + '" data-rank="' + (c.rank != null ? c.rank : '') + '">' + esc(c.category) + '</option>';
             }
-            return '<select style="font-size:0.72rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;">' + opts + '</select>';
+            return '<div style="text-align:center;">' +
+                '<span id="' + uid + '" style="font-weight:700;font-size:0.95rem;display:block;margin-bottom:2px;">' + firstRank + '</span>' +
+                '<select class="bsr-cat-select" data-rank-id="' + uid + '" ' +
+                    'style="font-size:0.68rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;width:100%;background:#f8f9fa;">' +
+                    opts + '</select></div>';
         }
         if (bsrCats.length === 1) {
             var c = bsrCats[0];
             var r = c.rank != null ? '#' + c.rank.toLocaleString('de-DE') : '–';
-            return r + ' <span style="font-size:0.7rem;color:#888;">(' + esc(c.category) + ')</span>';
+            return '<div style="text-align:center;"><span style="font-weight:700;font-size:0.95rem;">' + r + '</span>' +
+                '<br><span style="font-size:0.65rem;color:#888;">' + esc(c.category) + '</span></div>';
         }
         return '–';
     }
@@ -230,6 +236,17 @@
     }
 
     loadPlatforms();
+
+    // Handle BSR category dropdown change: update rank display
+    document.getElementById('platform-kpi-tables').addEventListener('change', function(e) {
+        if (!e.target.classList.contains('bsr-cat-select')) return;
+        var sel = e.target;
+        var rankSpan = document.getElementById(sel.getAttribute('data-rank-id'));
+        if (!rankSpan) return;
+        var opt = sel.options[sel.selectedIndex];
+        var rank = opt.getAttribute('data-rank');
+        rankSpan.textContent = rank ? '#' + parseInt(rank).toLocaleString('de-DE') : '–';
+    });
 })();
 </script>
 {% endblock %}
