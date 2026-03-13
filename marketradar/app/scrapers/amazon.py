@@ -44,6 +44,7 @@ class AmazonScraper(SerpApiBaseScraper):
                         "thumbnail": item.get("thumbnail", ""),
                         "bought_last_month_raw": item.get("bought_last_month", ""),
                         "bsr": item.get("best_sellers_rank", item.get("global_rating", "")),
+                        "bsr_categories": _extract_bsr_list(item.get("best_sellers_rank")),
                     },
                     raw_item=item,
                 )
@@ -59,27 +60,34 @@ class AmazonScraper(SerpApiBaseScraper):
     # ------------------------------------------------------------------
 
     def _enrich_seller_brand(self, products: list[ScrapedProduct]) -> None:
-        """Enrich products missing seller/brand via SerpApi amazon_product engine.
+        """Enrich products via SerpApi amazon_product engine.
 
-        Minimises API credit usage by:
-        1. Skipping products that already have a seller_name from the search.
-        2. Checking DB for previously-enriched ASINs (cross-scrape cache).
-        3. Calling the product-detail API only for truly unknown ASINs.
+        Fetches seller/brand and BSR categories for products that are
+        missing either.  Minimises API credit usage by:
+        1. Checking DB for previously-enriched ASINs (cross-scrape cache).
+        2. Calling the product-detail API only for truly unknown ASINs.
         """
-        needs = [p for p in products if not p.seller_name and p.external_id]
+        needs = [
+            p for p in products
+            if p.external_id and (
+                not p.seller_name or not p.extra_data.get("bsr_categories")
+            )
+        ]
         if not needs:
-            logger.info("All products already have seller_name — skipping enrichment.")
+            logger.info("All products already enriched — skipping.")
             return
 
+        # Cache covers seller_name only; BSR still requires an API call
         asins = [p.external_id for p in needs]
         cached = self._load_cached_sellers(asins)
 
         remaining: list[ScrapedProduct] = []
         for p in needs:
-            if p.external_id in cached:
+            if p.external_id in cached and not p.seller_name:
                 p.seller_name = cached[p.external_id]
                 logger.debug("Cache hit for ASIN %s → %s", p.external_id, p.seller_name)
-            else:
+            # Still need API call if BSR is missing
+            if not p.extra_data.get("bsr_categories"):
                 remaining.append(p)
 
         logger.info(
@@ -92,12 +100,16 @@ class AmazonScraper(SerpApiBaseScraper):
             if detail:
                 seller = detail.get("seller", "")
                 brand = detail.get("brand", "")
-                p.seller_name = seller or brand
+                if not p.seller_name:
+                    p.seller_name = seller or brand
                 p.extra_data["brand_from_detail"] = brand
                 p.extra_data["seller_from_detail"] = seller
+                if detail.get("bsr_categories"):
+                    p.extra_data["bsr_categories"] = detail["bsr_categories"]
                 logger.debug(
-                    "Enriched ASIN %s → seller=%r, brand=%r",
+                    "Enriched ASIN %s → seller=%r, brand=%r, bsr_cats=%d",
                     p.external_id, seller, brand,
+                    len(detail.get("bsr_categories", [])),
                 )
 
     def _load_cached_sellers(self, asins: list[str]) -> dict[str, str]:
@@ -120,9 +132,9 @@ class AmazonScraper(SerpApiBaseScraper):
             return {}
 
     def _fetch_product_detail(self, asin: str) -> dict | None:
-        """Fetch brand/seller for a single ASIN via SerpApi amazon_product engine.
+        """Fetch brand/seller/BSR for a single ASIN via SerpApi amazon_product engine.
 
-        Returns ``{"brand": ..., "seller": ...}`` or *None* on failure.
+        Returns ``{"brand": ..., "seller": ..., "bsr_categories": [...]}`` or *None* on failure.
         Uses 1 SerpApi credit.
         """
         try:
@@ -145,7 +157,17 @@ class AmazonScraper(SerpApiBaseScraper):
                     seller = seller_obj.get("name", "")
                 elif isinstance(seller_obj, str):
                     seller = seller_obj
-            return {"brand": brand, "seller": seller}
+            # Extract BSR categories from product_details
+            product_details = raw.get("product_details", {})
+            bsr_raw = (
+                product_details.get("best_sellers_rank")
+                or raw.get("bestsellers_rank")
+                or raw.get("best_sellers_rank")
+                or (product_info.get("best_sellers_rank") if product_info else None)
+                or []
+            )
+            bsr_categories = _extract_bsr_list(bsr_raw)
+            return {"brand": brand, "seller": seller, "bsr_categories": bsr_categories}
         except Exception as exc:
             logger.warning("Detail fetch failed for ASIN %s: %s", asin, exc)
             return None
@@ -177,14 +199,41 @@ def _safe_int(value) -> int | None:
         return None
 
 
+def _extract_bsr_list(bsr) -> list[dict]:
+    """Extract all BSR categories with ranks from SerpApi data.
+
+    Handles multiple SerpApi response formats:
+    - List of dicts with ``extracted_rank`` + ``text`` (product detail page)
+    - List of dicts with ``category`` + ``rank`` (search results)
+    - Single dict variant of either format
+
+    Returns a list of ``{"category": ..., "rank": ...}`` dicts.
+    """
+    import re
+    if not bsr:
+        return []
+    items = bsr if isinstance(bsr, list) else [bsr] if isinstance(bsr, dict) else []
+    result = []
+    for entry in items:
+        if not isinstance(entry, dict):
+            continue
+        rank = _safe_int(entry.get("extracted_rank") or entry.get("rank"))
+        category = entry.get("category", "")
+        if not category:
+            # Parse category from text like "Nr. 187 in Drogerie & Körperpflege ..."
+            text = entry.get("text", "")
+            m = re.search(r"Nr\.?\s*[\d.]+\s+in\s+(.+?)(?:\s*\(|$)", text)
+            if m:
+                category = m.group(1).strip()
+        if category:
+            result.append({"category": category, "rank": rank})
+    return result
+
+
 def _extract_bsr_category(item: dict) -> str:
-    """Extract BSR category from Amazon item data."""
-    bsr = item.get("best_sellers_rank")
-    if isinstance(bsr, list) and bsr:
-        return bsr[0].get("category", "")
-    if isinstance(bsr, dict):
-        return bsr.get("category", "")
-    return ""
+    """Extract first BSR category from Amazon item data."""
+    cats = _extract_bsr_list(item.get("best_sellers_rank"))
+    return cats[0]["category"] if cats else ""
 
 
 def _parse_bought_last_month(value) -> int | None:

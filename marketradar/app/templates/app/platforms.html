@@ -139,6 +139,25 @@
         return d.innerHTML;
     }
 
+    function buildBsrCellPlatform(p) {
+        var bsrCats = (p.extra_data && p.extra_data.bsr_categories) || [];
+        if (bsrCats.length > 1) {
+            var opts = '';
+            for (var i = 0; i < bsrCats.length; i++) {
+                var c = bsrCats[i];
+                var r = c.rank != null ? '#' + c.rank.toLocaleString('de-DE') : '–';
+                opts += '<option>' + esc(c.category) + ' — ' + r + '</option>';
+            }
+            return '<select style="font-size:0.72rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;">' + opts + '</select>';
+        }
+        if (bsrCats.length === 1) {
+            var c = bsrCats[0];
+            var r = c.rank != null ? '#' + c.rank.toLocaleString('de-DE') : '–';
+            return r + ' <span style="font-size:0.7rem;color:#888;">(' + esc(c.category) + ')</span>';
+        }
+        return '–';
+    }
+
     // Build per-platform KPI tables
     function buildKpiTables(platforms) {
         var container = document.getElementById('platform-kpi-tables');
@@ -184,7 +203,7 @@
                     rows.forEach(function(prod) {
                         var tr = document.createElement('tr');
                         var bsrCell = isAmazon
-                            ? '<td>' + esc((prod.extra_data && prod.extra_data.bsr) ? '#' + prod.extra_data.bsr : '–') + '</td>'
+                            ? '<td>' + buildBsrCellPlatform(prod) + '</td>'
                             : '';
                         var linkCell = prod.url
                             ? '<td><a href="' + esc(prod.url) + '" target="_blank" title="' + esc(prod.url) + '">🔗</a></td>'

@@ -152,12 +152,14 @@
                 var d = res.data;
                 statusDiv.innerHTML =
                     '<div class="dashboard-card" style="border-left:4px solid #28a745;">' +
-                    '<h3 style="color:#28a745;">✓ Scrape ' + (isAsync ? 'gestartet' : 'abgeschlossen') + '</h3>' +
+                    '<h3 style="color:' + (d.success === false ? '#dc3545' : '#28a745') + ';">' +
+                    (d.success === false ? '⚠' : '✓') + ' Scrape ' + (isAsync ? 'gestartet' : 'abgeschlossen') + '</h3>' +
                     '<p><strong>Scrape-Result ID:</strong> ' + d.scrape_result_id + '</p>' +
                     (d.products_found != null ? '<p><strong>Produkte gefunden:</strong> ' + d.products_found + '</p>' : '') +
                     (d.products_new != null ? '<p><strong>Neu:</strong> ' + d.products_new + ' | <strong>Aktualisiert:</strong> ' + d.products_updated + '</p>' : '') +
                     (d.duration_seconds != null ? '<p><strong>Dauer:</strong> ' + parseFloat(d.duration_seconds).toFixed(2) + 's</p>' : '') +
                     (d.status ? '<p><strong>Status:</strong> ' + d.status + '</p>' : '') +
+                    (d.errors && d.errors.length ? '<p style="color:#dc3545;"><strong>Fehler:</strong> ' + esc(d.errors.join('; ')) + '</p>' : '') +
                     '</div>';
             } else {
                 statusDiv.innerHTML =

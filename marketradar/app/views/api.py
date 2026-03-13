@@ -221,6 +221,7 @@ def trigger_scrape(request):
             "products_updated": updated_count,
             "duration_seconds": round(total_duration, 3),
             "success": combined_report_success,
+            "errors": errors,
             "kpis": _standard_platform_kpis(platform),
             "page_limit": page_limit,
             "variant_queries": variant_stats,

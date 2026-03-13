@@ -433,7 +433,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<td>' + changeCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
                     '<td>' + (p.review_count != null ? p.review_count.toLocaleString('de-DE') : '–') + '</td>' +
-                    '<td>' + (p.rank != null ? p.rank + (p.rank_category ? ' <span style="font-size:0.7rem;color:#888;">(' + esc(p.rank_category) + ')</span>' : '') : '–') + '</td>' +
+                    '<td>' + buildBsrCell(p) + '</td>' +
                     '<td>' + (p.min_sales != null ? p.min_sales.toLocaleString('de-DE') + '+' : '–') + '</td>' +
                     '<td>' + (p.exact_sales != null ? p.exact_sales.toLocaleString('de-DE') : '–') + '</td>' +
                     '<td>' + (p.estimated_sales != null ? p.estimated_sales.toLocaleString('de-DE') : '–') + '</td>' +
@@ -469,6 +469,31 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         var d = document.createElement('div');
         d.textContent = s || '';
         return d.innerHTML;
+    }
+
+    // Build the BSR cell: show dropdown when multiple categories exist
+    function buildBsrCell(p) {
+        var bsrCats = (p.extra_data && p.extra_data.bsr_categories) || [];
+        // If BSR categories are available, show them with a selector
+        if (bsrCats.length > 1) {
+            var options = '';
+            for (var i = 0; i < bsrCats.length; i++) {
+                var cat = bsrCats[i];
+                var rankStr = cat.rank != null ? '#' + cat.rank.toLocaleString('de-DE') : '–';
+                options += '<option value="' + i + '">' + esc(cat.category) + ' — ' + rankStr + '</option>';
+            }
+            return '<select style="font-size:0.72rem;padding:2px 4px;border:1px solid #ccc;border-radius:3px;max-width:220px;width:100%;">' +
+                options + '</select>';
+        } else if (bsrCats.length === 1) {
+            var cat = bsrCats[0];
+            var rankStr = cat.rank != null ? '#' + cat.rank.toLocaleString('de-DE') : '–';
+            return rankStr + ' <span style="font-size:0.7rem;color:#888;">(' + esc(cat.category) + ')</span>';
+        }
+        // Fallback: show search position + rank_category if available
+        if (p.rank != null) {
+            return 'Pos. ' + p.rank + (p.rank_category ? ' <span style="font-size:0.7rem;color:#888;">(' + esc(p.rank_category) + ')</span>' : '');
+        }
+        return '–';
     }
 
     // Handle manual relevance changes via event delegation

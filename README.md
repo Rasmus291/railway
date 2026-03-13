@@ -115,4 +115,4 @@ END OF RUN OUTPUT
 Overall Project description:
 Goal is to scrape different online shops to find and develop profiles of the competitors and track them based on KPIs over time.
 
-NOW WAIT FOR MY TASKS.
+NOW OPEN THE CONTINOUS MCP AND WAIT FOR MY TASKS.
