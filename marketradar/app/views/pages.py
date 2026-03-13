@@ -1,6 +1,7 @@
 """Template-based page views served as HTML."""
 
 from django.shortcuts import render
+from marketradar.app.models.platform import Platform
 
 
 def dashboard(request):
@@ -16,7 +17,8 @@ def products(request):
 
 
 def scrape(request):
-    return render(request, "app/scrape.html", {"active_page": "scrape"})
+    platforms_with_scrapers = Platform.objects.filter(is_active=True, scraper_key__isnull=False).exclude(scraper_key="")
+    return render(request, "app/scrape.html", {"active_page": "scrape", "platforms": platforms_with_scrapers})
 
 
 def scrape_results(request):
