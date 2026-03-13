@@ -35,7 +35,6 @@ TUNING:
 from __future__ import annotations
 
 import re
-import uuid
 from difflib import SequenceMatcher
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -328,6 +327,27 @@ def find_best_match(product, candidates) -> tuple | None:
     return None
 
 
+def _next_p_id() -> str:
+    """Generate the next sequential P-format canonical ID (P000001, P000002, …)."""
+    from marketradar.app.models import Product
+
+    last_seq = (
+        Product.objects
+        .filter(canonical_id__regex=r"^P\d+$")
+        .order_by("-canonical_id")
+        .values_list("canonical_id", flat=True)
+        .first()
+    )
+    if last_seq:
+        try:
+            next_id = int(last_seq[1:]) + 1
+        except (ValueError, IndexError):
+            next_id = 1
+    else:
+        next_id = 1
+    return f"P{next_id:06d}"
+
+
 def assign_canonical_id(product) -> str:
     """Assign a canonical_id to a product by matching against other platforms.
 
@@ -336,24 +356,25 @@ def assign_canonical_id(product) -> str:
         2. Pre-filter candidates by brand/category to keep it fast.
         3. Score each candidate.
         4. If a match is found (score ≥ threshold) → reuse its canonical_id.
-        5. No match → generate a new UUID as canonical_id.
+        5. No match → generate a new P-format ID (P000001, P000002, …).
         6. Save the canonical_id to the product.
 
+    Always attempts cross-platform matching, even if the product already has
+    a canonical_id from the pre_save signal.  If a cross-platform match is
+    found, the matched product's canonical_id takes precedence.
+
     Returns:
-        The assigned canonical_id (existing or newly generated).
+        The assigned canonical_id (existing or newly matched).
     """
     from marketradar.app.models import Product
 
-    # If already has a canonical_id, keep it (don't re-assign).
-    if product.canonical_id:
-        return product.canonical_id
-
     # ── Build candidate pool: products from OTHER platforms ───────────
-    # Start broad, then narrow if too many candidates.
     candidates = Product.objects.exclude(
         platform=product.platform  # only other platforms
     ).exclude(
         canonical_id=""  # only products that already have a canonical_id
+    ).exclude(
+        id=product.id  # exclude self
     ).select_related("brand")
 
     # Pre-filter by brand if available (major performance boost).
@@ -373,6 +394,8 @@ def assign_canonical_id(product) -> str:
     if not candidates.exists():
         candidates = Product.objects.exclude(
             platform=product.platform
+        ).exclude(
+            id=product.id
         ).select_related("brand")
 
         if brand_name:
@@ -389,19 +412,22 @@ def assign_canonical_id(product) -> str:
 
     if result:
         matched_product, score = result
-        # Reuse the matched product's canonical_id.
-        # If the match itself doesn't have one yet, generate one for both.
+        # Reuse the matched product's canonical_id (P-format).
         if matched_product.canonical_id:
             canonical_id = matched_product.canonical_id
         else:
-            canonical_id = str(uuid.uuid4())
+            canonical_id = _next_p_id()
             matched_product.canonical_id = canonical_id
             matched_product.save(update_fields=["canonical_id"])
     else:
-        # No match found → this is a unique product, assign new ID.
-        canonical_id = str(uuid.uuid4())
+        # No match → keep existing P-format ID (from signal), or generate new one.
+        if product.canonical_id and re.match(r"^P\d{6}$", product.canonical_id):
+            return product.canonical_id  # already has valid P-format from signal
+        canonical_id = _next_p_id()
 
-    product.canonical_id = canonical_id
-    product.save(update_fields=["canonical_id"])
+    # Only save if canonical_id actually changed
+    if product.canonical_id != canonical_id:
+        product.canonical_id = canonical_id
+        product.save(update_fields=["canonical_id"])
 
     return canonical_id

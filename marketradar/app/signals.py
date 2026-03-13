@@ -64,10 +64,19 @@ def create_kpi_snapshot_on_success(sender, instance, created, **kwargs):
 def generate_canonical_id(sender, instance, **kwargs):
     if not instance.canonical_id:
         Product = apps.get_model("app", "Product")
-        last_product = Product.objects.order_by("-id").first()
-        next_id = (
-            int(last_product.canonical_id[1:]) + 1
-            if last_product and last_product.canonical_id
-            else 1
+        # Find the highest sequential P-format ID (P000001, P000002, …)
+        last_seq = (
+            Product.objects
+            .filter(canonical_id__regex=r"^P\d+$")
+            .order_by("-canonical_id")
+            .values_list("canonical_id", flat=True)
+            .first()
         )
+        if last_seq:
+            try:
+                next_id = int(last_seq[1:]) + 1
+            except (ValueError, IndexError):
+                next_id = 1
+        else:
+            next_id = 1
         instance.canonical_id = f"P{next_id:06d}"
