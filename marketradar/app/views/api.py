@@ -54,9 +54,9 @@ def trigger_scrape(request):
     page_limit = request.data.get("page_limit")
     enrich_details = request.data.get("enrich_details", False)
 
-    if not scraper_key or not platform_id:
+    if not platform_id:
         return Response(
-            {"error": "scraper_key and platform_id are required (competitor_id is accepted for compatibility)."},
+            {"error": "platform_id is required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -65,6 +65,15 @@ def trigger_scrape(request):
     except Platform.DoesNotExist:
         return Response(
             {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
+        )
+
+    # Auto-resolve scraper_key from platform if not provided
+    if not scraper_key:
+        scraper_key = platform.scraper_key
+    if not scraper_key:
+        return Response(
+            {"error": "Platform has no scraper_key configured and none was provided."},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     try:
@@ -234,9 +243,9 @@ def trigger_scrape_async(request):
     page_limit = request.data.get("page_limit")
     enrich_details = request.data.get("enrich_details", False)
 
-    if not scraper_key or not platform_id:
+    if not platform_id:
         return Response(
-            {"error": "scraper_key and platform_id are required (competitor_id is accepted for compatibility)."},
+            {"error": "platform_id is required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -245,6 +254,15 @@ def trigger_scrape_async(request):
     except Platform.DoesNotExist:
         return Response(
             {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
+        )
+
+    # Auto-resolve scraper_key from platform if not provided
+    if not scraper_key:
+        scraper_key = platform.scraper_key
+    if not scraper_key:
+        return Response(
+            {"error": "Platform has no scraper_key configured and none was provided."},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     try:

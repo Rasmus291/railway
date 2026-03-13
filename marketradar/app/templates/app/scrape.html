@@ -8,19 +8,12 @@
     <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neuen Scrape-Lauf konfigurieren</h3>
 
     <form id="scrape-form" style="display:flex;flex-direction:column;gap:0.75rem;">
-        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-            <div style="flex:1;min-width:200px;">
-                <label style="font-size:0.8rem;color:#666;">Plattform *</label>
-                <select class="search-input" id="scrape-platform" required style="width:100%;">
-                    <option value="">– Bitte wählen –</option>
-                </select>
-            </div>
-            <div style="flex:1;min-width:200px;">
-                <label style="font-size:0.8rem;color:#666;">Scraper *</label>
-                <select class="search-input" id="scrape-scraper" required style="width:100%;">
-                    <option value="">– Bitte wählen –</option>
-                </select>
-            </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Plattform *</label>
+            <select class="search-input" id="scrape-platform" required style="width:100%;">
+                <option value="">– Bitte wählen –</option>
+            </select>
+            <small id="scraper-info" style="color:#888;font-size:0.75rem;margin-top:0.25rem;display:block;"></small>
         </div>
 
         <div>
@@ -77,11 +70,14 @@
 {% block extra_js %}
 <script>
 (function() {
+    var platformData = {};
+
     // Load platforms
     fetch('/api/platforms/').then(r => r.json()).then(data => {
         var sel = document.getElementById('scrape-platform');
         (data.results || data).forEach(function(c) {
             if (c.is_active) {
+                platformData[c.id] = c;
                 var o = document.createElement('option');
                 o.value = c.id;
                 o.textContent = c.name;
@@ -90,20 +86,27 @@
         });
     });
 
-    // Load scrapers
+    // Show scraper info when platform changes
+    document.getElementById('scrape-platform').addEventListener('change', function() {
+        var info = document.getElementById('scraper-info');
+        var p = platformData[this.value];
+        if (p && p.scraper_key) {
+            info.textContent = 'Scraper: ' + p.scraper_key;
+            info.style.color = '#28a745';
+        } else if (p) {
+            info.textContent = '⚠ Kein Scraper konfiguriert';
+            info.style.color = '#dc3545';
+        } else {
+            info.textContent = '';
+        }
+    });
+
+    // Load scrapers table
     fetch('/api/scrapers/').then(r => r.json()).then(scrapers => {
-        var sel = document.getElementById('scrape-scraper');
         var tbody = document.getElementById('scrapers-body');
         tbody.innerHTML = '';
 
         scrapers.forEach(function(s) {
-            // Dropdown
-            var o = document.createElement('option');
-            o.value = s.key;
-            o.textContent = s.name + ' (' + s.key + ')';
-            sel.appendChild(o);
-
-            // Table
             var tr = document.createElement('tr');
             tr.innerHTML = '<td><code>' + esc(s.key) + '</code></td><td>' + esc(s.name) + '</td>';
             tbody.appendChild(tr);
@@ -126,7 +129,6 @@
         var endpoint = isAsync ? '/api/scrape/async/' : '/api/scrape/';
 
         var payload = {
-            scraper_key: document.getElementById('scrape-scraper').value,
             platform_id: parseInt(document.getElementById('scrape-platform').value),
             query: document.getElementById('scrape-query').value,
             target_url: document.getElementById('scrape-target-url').value,
