@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import logging
 
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
+from django.apps import apps
 
 logger = logging.getLogger(__name__)
 
@@ -57,3 +58,16 @@ def create_kpi_snapshot_on_success(sender, instance, created, **kwargs):
         logger.exception(
             "Failed to create KPISnapshot for scrape_result %d", instance.id
         )
+
+
+@receiver(pre_save, sender="app.Product")
+def generate_canonical_id(sender, instance, **kwargs):
+    if not instance.canonical_id:
+        Product = apps.get_model("app", "Product")
+        last_product = Product.objects.order_by("-id").first()
+        next_id = (
+            int(last_product.canonical_id[1:]) + 1
+            if last_product and last_product.canonical_id
+            else 1
+        )
+        instance.canonical_id = f"P{next_id:06d}"
