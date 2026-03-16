@@ -1,0 +1,850 @@
+{% extends "app/base.html" %}
+{% block title %}Explorer – MarketRadar{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Explorer: fullscreen override ── */
+.main-content { max-width: 100%; padding: 0; }
+
+/* ── Hero / Search header ── */
+.explorer-hero {
+    background: linear-gradient(135deg, var(--lavita-blumine-extra-dark) 0%, var(--lavita-blue) 100%);
+    padding: 2.5rem 2rem 2rem;
+    text-align: center;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+}
+.explorer-hero h1 {
+    color: #fff;
+    font-size: 1.5rem;
+    margin-bottom: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}
+.explorer-search-wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    position: relative;
+}
+.explorer-search-input {
+    width: 100%;
+    padding: 0.85rem 1.2rem 0.85rem 2.8rem;
+    font-size: 1rem;
+    border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 40px;
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    outline: none;
+    transition: all 0.25s;
+}
+.explorer-search-input::placeholder { color: rgba(255,255,255,0.55); }
+.explorer-search-input:focus {
+    background: rgba(255,255,255,0.2);
+    border-color: var(--lavita-orange);
+    box-shadow: 0 0 0 3px rgba(208,120,33,0.25);
+}
+.explorer-search-icon {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1.1rem;
+    opacity: 0.65;
+}
+
+/* ── Quick filters row ── */
+.explorer-filters {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.filter-chip {
+    padding: 0.35rem 0.9rem;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.8);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+.filter-chip:hover { background: rgba(255,255,255,0.18); color: #fff; }
+.filter-chip.active { background: var(--lavita-orange); color: #fff; border-color: var(--lavita-orange); font-weight: 600; }
+.filter-chip select {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: inherit;
+    cursor: pointer;
+    outline: none;
+    -webkit-appearance: none;
+    padding-right: 0.3rem;
+}
+.filter-chip select option { color: #222; background: #fff; }
+
+/* ── Stats bar ── */
+.explorer-stats {
+    display: flex;
+    justify-content: center;
+    gap: 2rem;
+    padding: 0.6rem 2rem;
+    background: var(--lavita-bg-light-alt);
+    border-bottom: 1px solid var(--lavita-tide-light);
+    font-size: 0.8rem;
+    color: #666;
+}
+.explorer-stats strong { color: var(--lavita-blue); }
+
+/* ── Results area ── */
+.explorer-body {
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 1rem 1.5rem 3rem;
+}
+.results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--lavita-tide-light);
+}
+.results-count {
+    font-size: 0.82rem;
+    color: #888;
+}
+.view-switcher {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.view-switcher label {
+    font-size: 0.75rem;
+    color: #888;
+}
+.view-switcher select {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    background: #fff;
+    cursor: pointer;
+    outline: none;
+}
+
+/* ── Tile grid ── */
+.results-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.5rem;
+}
+@media (max-width: 1400px) { .results-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 1100px) { .results-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 800px)  { .results-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 500px)  { .results-grid { grid-template-columns: 1fr; } }
+.product-tile {
+    background: #fff;
+    border-radius: 6px;
+    padding: 0.55rem 0.65rem;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    border: 1px solid var(--lavita-tide-light);
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    transition: box-shadow 0.15s, transform 0.12s;
+    cursor: pointer;
+    font-size: 0.74rem;
+}
+.product-tile:hover {
+    box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+    transform: translateY(-1px);
+}
+.tile-thumb-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+}
+.tile-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 4px;
+    object-fit: contain;
+    background: #f9f9f9;
+    flex-shrink: 0;
+    border: 1px solid #eee;
+}
+.tile-thumb-placeholder {
+    width: 52px;
+    height: 52px;
+    border-radius: 4px;
+    background: var(--lavita-bg-light-alt);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    color: #ccc;
+    flex-shrink: 0;
+    border: 1px solid #eee;
+}
+.tile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.3rem;
+}
+.tile-platform {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 700;
+    font-size: 0.55rem;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+.tile-name {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--lavita-blue);
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.tile-brand {
+    font-size: 0.65rem;
+    color: #888;
+    font-weight: 600;
+}
+.tile-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.15rem 0.5rem;
+    font-size: 0.7rem;
+}
+.tile-stat-label { color: #999; font-size: 0.6rem; }
+.tile-stat-value { font-weight: 700; color: #333; font-size: 0.72rem; }
+.tile-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 0.25rem;
+    border-top: 1px solid #f0f0f0;
+    font-size: 0.6rem;
+    color: #aaa;
+}
+
+/* ── Product result card (list view) ── */
+.product-result {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    gap: 0.6rem;
+    transition: background 0.12s;
+    cursor: pointer;
+    border-radius: 4px;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    align-items: center;
+}
+.product-result:hover { background: var(--lavita-tide-light); }
+
+.list-thumb {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    object-fit: contain;
+    background: #f9f9f9;
+    flex-shrink: 0;
+    border: 1px solid #eee;
+}
+.list-thumb-placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    background: var(--lavita-bg-light-alt);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    color: #ccc;
+    flex-shrink: 0;
+    border: 1px solid #eee;
+}
+
+.product-result-main { flex: 1; min-width: 0; }
+
+.product-result-url {
+    font-size: 0.68rem;
+    color: #666;
+    margin-bottom: 0.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.product-result-url .platform-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    margin-right: 0.35rem;
+    vertical-align: middle;
+}
+.badge-amazon { background: #ff9900; color: #111; }
+.badge-google { background: #4285f4; color: #fff; }
+.badge-ebay  { background: #e53238; color: #fff; }
+.badge-other { background: #888; color: #fff; }
+
+.product-result-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--lavita-blue);
+    margin-bottom: 0.15rem;
+    text-decoration: none;
+    display: block;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.product-result-title:hover { text-decoration: underline; }
+
+.product-result-meta {
+    font-size: 0.72rem;
+    color: #555;
+    line-height: 1.6;
+}
+.product-result-meta .sep { color: #ccc; margin: 0 0.3rem; }
+
+/* Price highlight */
+.price-tag {
+    font-weight: 700;
+    color: #222;
+    font-size: 0.95rem;
+}
+.price-change-up { color: #dc3545; font-size: 0.75rem; }
+.price-change-down { color: #28a745; font-size: 0.75rem; }
+
+/* Star rating inline */
+.stars { color: #f5a623; font-size: 0.85rem; letter-spacing: -1px; }
+.stars-count { color: #888; font-size: 0.78rem; }
+
+/* Sales badge */
+.sales-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+
+/* ── Right-side quick stats ── */
+.product-result-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    min-width: 100px;
+    flex-shrink: 0;
+    padding-top: 0.4rem;
+}
+.stat-mini {
+    font-size: 0.72rem;
+    color: #888;
+    text-align: right;
+}
+.stat-mini strong { color: #444; }
+
+/* ── Brand cluster ── */
+.brand-cluster {
+    background: var(--lavita-bg-light-alt);
+    border-left: 3px solid var(--lavita-orange);
+    border-radius: 0 6px 6px 0;
+    padding: 0.6rem 1rem;
+    margin: 0.5rem 0;
+    font-size: 0.82rem;
+}
+.brand-cluster-name { font-weight: 700; color: var(--lavita-blumine); }
+.brand-cluster-count { color: #888; font-size: 0.75rem; margin-left: 0.5rem; }
+
+/* ── Pagination ── */
+.explorer-pagination {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-top: 2rem;
+}
+.page-btn {
+    padding: 0.4rem 0.85rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fff;
+    color: #555;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.15s;
+}
+.page-btn:hover { background: var(--lavita-tide-light); }
+.page-btn.active { background: var(--lavita-blue); color: #fff; border-color: var(--lavita-blue); }
+
+/* ── Loading spinner ── */
+.explorer-loading {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: #888;
+    font-size: 0.9rem;
+}
+.spinner {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--lavita-tide);
+    border-top-color: var(--lavita-orange);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-bottom: 0.75rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Empty state ── */
+.explorer-empty {
+    text-align: center;
+    padding: 4rem 1rem;
+    color: #999;
+}
+.explorer-empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ═══════ Search Hero ═══════ -->
+<div class="explorer-hero">
+    <h1>🔎 Product Profiles</h1>
+    <div class="explorer-search-wrap">
+        <span class="explorer-search-icon">🔍</span>
+        <input
+            class="explorer-search-input"
+            id="explorerSearch"
+            type="text"
+            placeholder="Produkt, Marke oder Verkäufer suchen …"
+            autofocus
+        >
+    </div>
+
+    <!-- Quick filter chips -->
+    <div class="explorer-filters">
+        <div class="filter-chip" id="chip-platform">
+            <select id="filterPlatform">
+                <option value="">Alle Plattformen</option>
+            </select>
+        </div>
+        <div class="filter-chip" id="chip-brand">
+            <select id="filterBrand">
+                <option value="">Alle Marken</option>
+            </select>
+        </div>
+        <div class="filter-chip" id="chip-category">
+            <select id="filterCategory">
+                <option value="">Alle Kategorien</option>
+            </select>
+        </div>
+        <div class="filter-chip" id="chip-sort">
+            <select id="filterSort">
+                <option value="-last_seen_at">Neueste zuerst</option>
+                <option value="price">Preis ↑</option>
+                <option value="-price">Preis ↓</option>
+                <option value="-rating">Bestes Rating</option>
+                <option value="-review_count">Meiste Reviews</option>
+                <option value="-estimated_sales_combined">Meiste Verkäufe</option>
+            </select>
+        </div>
+        <div class="filter-chip" id="chip-relevance">
+            <select id="filterRelevance">
+                <option value="">Keine Relevanzfilter</option>
+                <option value="-1">Sehr locker</option>
+                <option value="0">Locker</option>
+                <option value="1" selected>Normal</option>
+                <option value="3">Streng</option>
+                <option value="4">Sehr streng</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════ Stats bar ═══════ -->
+<div class="explorer-stats">
+    <span><strong id="statTotal">—</strong> Produkte</span>
+    <span><strong id="statPlatforms">—</strong> Plattformen</span>
+    <span><strong id="statBrands">—</strong> Marken</span>
+    <span>Ø Preis: <strong id="statAvgPrice">—</strong></span>
+</div>
+
+<!-- ═══════ Results body ═══════ -->
+<div class="explorer-body">
+
+    <!-- Loading state -->
+    <div class="explorer-loading" id="explorerLoading" style="display:none;">
+        <div class="spinner"></div>
+        <div>Produkte werden geladen …</div>
+    </div>
+
+    <!-- Empty state -->
+    <div class="explorer-empty" id="explorerEmpty" style="display:none;">
+        <div class="explorer-empty-icon">📭</div>
+        <div>Keine Produkte gefunden.</div>
+        <div style="font-size:0.8rem;margin-top:0.5rem;">Versuch einen anderen Suchbegriff oder weniger Filter.</div>
+    </div>
+
+    <!-- Results count + view switcher -->
+    <div class="results-header" id="resultsHeader" style="display:none;">
+        <div class="results-count"><span id="resultsCountText"></span></div>
+        <div class="view-switcher">
+            <label>Ansicht:</label>
+            <select id="viewMode">
+                <option value="tiles" selected>📱 Kacheln</option>
+                <option value="list">📃 Liste</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Results list -->
+    <div id="explorerResults"></div>
+
+    <!-- Pagination -->
+    <div class="explorer-pagination" id="explorerPagination" style="display:none;"></div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    // ── Config ──
+    const API_BASE   = '/api/products/';
+    const PAGE_SIZE  = 25;
+    let currentPage  = 1;
+    let totalCount   = 0;
+
+    // ── DOM refs ──
+    const $search     = document.getElementById('explorerSearch');
+    const $results    = document.getElementById('explorerResults');
+    const $loading    = document.getElementById('explorerLoading');
+    const $empty      = document.getElementById('explorerEmpty');
+    const $count      = document.getElementById('resultsHeader');
+    const $countText  = document.getElementById('resultsCountText');
+    const $pagination = document.getElementById('explorerPagination');
+    const $viewMode   = document.getElementById('viewMode');
+
+    const $platform   = document.getElementById('filterPlatform');
+    const $brand      = document.getElementById('filterBrand');
+    const $category   = document.getElementById('filterCategory');
+    const $sort       = document.getElementById('filterSort');
+    const $relevance  = document.getElementById('filterRelevance');
+
+    // ── Stats ──
+    const $statTotal     = document.getElementById('statTotal');
+    const $statPlatforms = document.getElementById('statPlatforms');
+    const $statBrands    = document.getElementById('statBrands');
+    const $statAvgPrice  = document.getElementById('statAvgPrice');
+
+    // ── Helpers ──
+    function platformBadge(name) {
+        const key = (name || '').toLowerCase();
+        if (key.includes('amazon'))  return `<span class="platform-badge badge-amazon">Amazon</span>`;
+        if (key.includes('google'))  return `<span class="platform-badge badge-google">Google</span>`;
+        if (key.includes('ebay'))    return `<span class="platform-badge badge-ebay">eBay</span>`;
+        return `<span class="platform-badge badge-other">${name || '?'}</span>`;
+    }
+
+    function starsHtml(rating) {
+        if (rating == null) return '';
+        const full = Math.floor(rating);
+        const half = rating - full >= 0.3 ? '½' : '';
+        return `<span class="stars">${'★'.repeat(full)}${half}${'☆'.repeat(5 - full - (half ? 1 : 0))}</span>`;
+    }
+
+    function formatPrice(price) {
+        if (price == null) return '—';
+        return parseFloat(price).toLocaleString('de-DE', { style:'currency', currency:'EUR' });
+    }
+
+    function truncate(str, max) {
+        if (!str) return '';
+        return str.length > max ? str.substring(0, max) + '…' : str;
+    }
+
+    // ── Build one result card (list view) ──
+    function renderCard(p) {
+        const platformName = p.platform_name || p.platform_detail?.name || '';
+        const brandName    = p.brand_name || p.brand_detail?.name || '';
+        const url          = p.url || '';
+        const displayUrl   = url ? url.replace(/^https?:\/\//, '').split('/').slice(0, 2).join('/') : platformName;
+        const thumb        = (p.extra_data && p.extra_data.thumbnail) || '';
+
+        let salesHtml = '';
+        const sales = p.estimated_sales_combined || p.estimated_sales || p.min_sales || p.exact_sales;
+        if (sales) {
+            salesHtml = `<span class="sales-badge">~${sales.toLocaleString('de-DE')}/Mo</span>`;
+        }
+
+        const thumbHtml = thumb
+            ? `<img class="list-thumb" src="${thumb}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'list-thumb-placeholder\\'>\uD83D\uDCE6</div>'">`
+            : `<div class="list-thumb-placeholder">\uD83D\uDCE6</div>`;
+
+        return `
+        <a class="product-result" href="/product/${p.id}/" style="text-decoration:none;color:inherit;">
+            ${thumbHtml}
+            <div class="product-result-main">
+                <div class="product-result-url">
+                    ${platformBadge(platformName)}
+                    ${displayUrl}
+                </div>
+                <div class="product-result-title">${truncate(p.name, 100)}</div>
+                <div class="product-result-meta">
+                    ${brandName ? `<strong>${brandName}</strong><span class="sep">·</span>` : ''}
+                    <span class="price-tag">${formatPrice(p.price)}</span>
+                    <span class="sep">·</span>
+                    ${starsHtml(p.rating)} <span class="stars-count">(${(p.review_count || 0).toLocaleString('de-DE')})</span>
+                    ${salesHtml ? `<span class="sep">·</span>${salesHtml}` : ''}
+                </div>
+            </div>
+            <div class="product-result-stats">
+                ${p.rank ? `<div class="stat-mini">#${p.rank}</div>` : ''}
+                <div class="stat-mini">${p.canonical_id || ''}</div>
+            </div>
+        </a>`;
+    }
+
+    // ── Build one tile card ──
+    function renderTile(p) {
+        const platformName = p.platform_name || p.platform_detail?.name || '';
+        const brandName    = p.brand_name || p.brand_detail?.name || '';
+        const sales = p.estimated_sales_combined || p.estimated_sales || p.min_sales || p.exact_sales;
+        const thumb = (p.extra_data && p.extra_data.thumbnail) || '';
+
+        const badgeKey = (platformName || '').toLowerCase();
+        let badgeClass = 'badge-other';
+        if (badgeKey.includes('amazon')) badgeClass = 'badge-amazon';
+        else if (badgeKey.includes('google')) badgeClass = 'badge-google';
+        else if (badgeKey.includes('ebay')) badgeClass = 'badge-ebay';
+
+        const thumbHtml = thumb
+            ? `<img class="tile-thumb" src="${thumb}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'tile-thumb-placeholder\\'>📦</div>'">`
+            : `<div class="tile-thumb-placeholder">📦</div>`;
+
+        return `
+        <a class="product-tile" href="/product/${p.id}/">
+            <div class="tile-header">
+                <span class="tile-platform ${badgeClass}">${platformName || '?'}</span>
+                ${p.rank ? `<span style="font-size:0.6rem;color:#888;font-weight:600;">#${p.rank}</span>` : ''}
+            </div>
+            <div class="tile-thumb-row">
+                ${thumbHtml}
+                <div style="flex:1;min-width:0;">
+                    <div class="tile-name">${truncate(p.name, 65)}</div>
+                    ${brandName ? `<div class="tile-brand">${brandName}</div>` : ''}
+                </div>
+            </div>
+            <div class="tile-stats">
+                <div>
+                    <div class="tile-stat-label">Preis</div>
+                    <div class="tile-stat-value">${formatPrice(p.price)}</div>
+                </div>
+                <div>
+                    <div class="tile-stat-label">Rating</div>
+                    <div class="tile-stat-value">${p.rating != null ? starsHtml(p.rating) : '—'}</div>
+                </div>
+                <div>
+                    <div class="tile-stat-label">Reviews</div>
+                    <div class="tile-stat-value">${(p.review_count || 0).toLocaleString('de-DE')}</div>
+                </div>
+                <div>
+                    <div class="tile-stat-label">Verkäufe</div>
+                    <div class="tile-stat-value">${sales ? '~' + sales.toLocaleString('de-DE') : '—'}</div>
+                </div>
+            </div>
+            <div class="tile-footer">
+                <span>${p.canonical_id || ''}</span>
+                ${p.seller_name ? `<span>${truncate(p.seller_name, 18)}</span>` : ''}
+            </div>
+        </a>`;
+    }
+
+    // ── Fetch & render ──
+    let debounceTimer = null;
+
+    async function loadProducts(page) {
+        currentPage = page || 1;
+        $loading.style.display = 'block';
+        $empty.style.display   = 'none';
+        $countText.textContent = 'Laden …';
+        $results.innerHTML     = '';
+        $pagination.style.display = 'none';
+
+        const params = new URLSearchParams();
+        params.set('page', currentPage);
+        params.set('page_size', PAGE_SIZE);
+
+        const search = $search.value.trim();
+        if (search)             params.set('search', search);
+        if ($platform.value)    params.set('platform', $platform.value);
+        if ($brand.value)       params.set('brand', $brand.value);
+        if ($category.value)    params.set('category', $category.value);
+        if ($sort.value)        params.set('ordering', $sort.value);
+        if ($relevance.value)   params.set('min_relevance', $relevance.value);
+
+        try {
+            const resp = await fetch(`${API_BASE}?${params}`);
+            const data = await resp.json();
+
+            const items   = data.results || data || [];
+            totalCount    = data.count ?? items.length;
+
+            $loading.style.display = 'none';
+
+            if (items.length === 0) {
+                $empty.style.display = 'block';
+                return;
+            }
+
+            $count.style.display = 'flex';
+            $countText.textContent = `${totalCount.toLocaleString('de-DE')} Ergebnisse`;
+
+            renderResults(items);
+
+            // Pagination
+            const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+            if (totalPages > 1) {
+                $pagination.style.display = 'flex';
+                $pagination.innerHTML = '';
+                const start = Math.max(1, currentPage - 3);
+                const end   = Math.min(totalPages, currentPage + 3);
+                if (currentPage > 1) {
+                    const btn = document.createElement('button');
+                    btn.className = 'page-btn';
+                    btn.textContent = '←';
+                    btn.onclick = () => loadProducts(currentPage - 1);
+                    $pagination.appendChild(btn);
+                }
+                for (let i = start; i <= end; i++) {
+                    const btn = document.createElement('button');
+                    btn.className = 'page-btn' + (i === currentPage ? ' active' : '');
+                    btn.textContent = i;
+                    btn.onclick = () => loadProducts(i);
+                    $pagination.appendChild(btn);
+                }
+                if (currentPage < totalPages) {
+                    const btn = document.createElement('button');
+                    btn.className = 'page-btn';
+                    btn.textContent = '→';
+                    btn.onclick = () => loadProducts(currentPage + 1);
+                    $pagination.appendChild(btn);
+                }
+            }
+        } catch (err) {
+            $loading.style.display = 'none';
+            $results.innerHTML = `<div class="explorer-empty"><div>Fehler beim Laden: ${err.message}</div></div>`;
+        }
+    }
+
+    // ── Populate filter dropdowns ──
+    async function loadFilterOptions() {
+        try {
+            // Platforms
+            const pResp  = await fetch('/api/platforms/');
+            const pData  = await pResp.json();
+            const platforms = pData.results || pData || [];
+            platforms.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name;
+                $platform.appendChild(opt);
+            });
+            $statPlatforms.textContent = platforms.length;
+
+            // Brands + categories from product data (first 1000)
+            const prResp = await fetch('/api/products/?page_size=1000&ordering=-last_seen_at');
+            const prData = await prResp.json();
+            const products = prData.results || prData || [];
+            $statTotal.textContent = (prData.count ?? products.length).toLocaleString('de-DE');
+
+            const brands = new Set();
+            const cats   = new Set();
+            let priceSum = 0, priceCount = 0;
+            products.forEach(p => {
+                if (p.brand_name)  brands.add(p.brand_name);
+                if (p.brand_detail?.name)  brands.add(p.brand_detail.name);
+                if (p.category)    cats.add(p.category);
+                if (p.price) { priceSum += parseFloat(p.price); priceCount++; }
+            });
+
+            [...brands].sort().forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b;
+                opt.textContent = b;
+                $brand.appendChild(opt);
+            });
+            $statBrands.textContent = brands.size;
+
+            [...cats].sort().forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                $category.appendChild(opt);
+            });
+
+            if (priceCount > 0) {
+                $statAvgPrice.textContent = (priceSum / priceCount).toLocaleString('de-DE', { style:'currency', currency:'EUR' });
+            }
+        } catch (e) {
+            console.warn('Filter-Optionen konnten nicht geladen werden:', e);
+        }
+    }
+
+    // ── Event bindings ──
+    $search.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => loadProducts(1), 350);
+    });
+    [$platform, $brand, $category, $sort, $relevance].forEach(el => {
+        el.addEventListener('change', () => loadProducts(1));
+    });
+
+    // View mode toggle
+    let lastItems = [];
+    function renderResults(items) {
+        lastItems = items;
+        const mode = $viewMode.value;
+        if (mode === 'tiles') {
+            $results.className = 'results-grid';
+            $results.innerHTML = items.map(renderTile).join('');
+        } else {
+            $results.className = '';
+            $results.innerHTML = items.map(renderCard).join('');
+        }
+    }
+    $viewMode.addEventListener('change', () => {
+        if (lastItems.length > 0) renderResults(lastItems);
+    });
+
+    // ── Init ──
+    loadFilterOptions();
+    loadProducts(1);
+})();
+</script>
+{% endblock %}

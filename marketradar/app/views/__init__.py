@@ -16,6 +16,8 @@ from .pages import (
     scrape,
     scrape_results,
     kpi_snapshots,
+    product_explorer,
+    product_detail,
 )
 from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
@@ -37,6 +39,8 @@ __all__ = [
     "scrape",
     "scrape_results",
     "kpi_snapshots",
+    "product_explorer",
+    "product_detail",
     "debug_panel_page",  # DEBUG-PANEL — remove before production
     "debug_panel_api",   # DEBUG-PANEL — remove before production
 ]
