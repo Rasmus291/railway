@@ -88,7 +88,9 @@ class FirecrawlSearchScraper(BaseScraper):
             return self._request_max_pages
         return int(getattr(settings, "SCRAPER_MAX_PAGES", 1))
 
-    def scrape(self, query: str, target_url: str = "") -> list[ScrapedProduct]:
+    _MAX_RETRIES = 2
+
+    def scrape(self, query: str, target_url: str = "", platform_id: int | None = None) -> list[ScrapedProduct]:
         if not target_url:
             raise ValueError(
                 "target_url (website URL) is required. "
@@ -106,25 +108,33 @@ class FirecrawlSearchScraper(BaseScraper):
         app = FirecrawlApp(api_key=api_key)
         base_url = self._normalize_base_url(target_url)
 
-        # Try common search patterns to find one that returns products
+        # Check if we already know the search URL pattern for this platform
+        saved_pattern = self._load_saved_pattern(platform_id)
+
         search_url = None
         items = []
-        for pattern in _SEARCH_PATTERNS:
-            candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
-            logger.info("Trying search pattern: %s", candidate_url)
-            try:
-                result = app.scrape_url(candidate_url, params={
-                    "formats": ["extract"],
-                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
-                })
-                items = self._parse_extract_result(result)
+
+        if saved_pattern:
+            # Use the saved pattern directly – no need to probe
+            candidate_url = saved_pattern.format(base=base_url, query=quote(query, safe=""))
+            logger.info("Using saved search pattern: %s", candidate_url)
+            items = self._scrape_with_retry(app, candidate_url)
+            if items:
+                search_url = saved_pattern
+            else:
+                logger.warning("Saved pattern returned no products, falling back to discovery")
+
+        # Pattern discovery: try common patterns
+        if not search_url:
+            for pattern in _SEARCH_PATTERNS:
+                candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
+                logger.info("Trying search pattern: %s", candidate_url)
+                items = self._scrape_with_retry(app, candidate_url, retries=1)
                 if items:
                     search_url = pattern
                     logger.info("Found working pattern: %s (%d products)", pattern, len(items))
+                    self._save_pattern(platform_id, pattern)
                     break
-            except Exception as exc:
-                logger.debug("Pattern %s failed: %s", pattern, exc)
-                continue
 
         if not search_url:
             logger.warning("No working search pattern found for %s", base_url)
@@ -154,16 +164,7 @@ class FirecrawlSearchScraper(BaseScraper):
             )
             logger.info("Scraping page %d: %s", page_num, page_url)
 
-            try:
-                result = app.scrape_url(page_url, params={
-                    "formats": ["extract"],
-                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
-                })
-            except Exception as exc:
-                logger.warning("Page %d failed: %s", page_num, exc)
-                break
-
-            items = self._parse_extract_result(result)
+            items = self._scrape_with_retry(app, page_url)
             if not items:
                 break
 
@@ -193,6 +194,28 @@ class FirecrawlSearchScraper(BaseScraper):
     def _add_page_param(url: str, page: int) -> str:
         sep = "&" if "?" in url else "?"
         return f"{url}{sep}page={page}"
+
+    def _scrape_with_retry(self, app, url: str, retries: int | None = None) -> list[dict]:
+        """Call Firecrawl extract and retry on timeout errors."""
+        import time as _time
+
+        max_attempts = (retries if retries is not None else self._MAX_RETRIES) + 1
+        for attempt in range(1, max_attempts + 1):
+            try:
+                result = app.scrape_url(url, params={
+                    "formats": ["markdown", "extract"],
+                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
+                    "timeout": 60000,
+                })
+                return self._parse_extract_result(result)
+            except Exception as exc:
+                is_timeout = "timeout" in str(exc).lower()
+                if is_timeout and attempt < max_attempts:
+                    logger.info("Attempt %d/%d timed out for %s, retrying…", attempt, max_attempts, url)
+                    _time.sleep(2)
+                    continue
+                logger.debug("Scrape failed for %s (attempt %d): %s", url, attempt, exc)
+                return []
 
     @staticmethod
     def _parse_extract_result(result) -> list[dict]:
@@ -231,6 +254,30 @@ class FirecrawlSearchScraper(BaseScraper):
             },
             raw_item=item,
         )
+
+    @staticmethod
+    def _load_saved_pattern(platform_id: int | None) -> str:
+        """Return the stored search_url_pattern for a platform, or ''."""
+        if not platform_id:
+            return ""
+        try:
+            from marketradar.app.models import Platform
+            plat = Platform.objects.filter(pk=platform_id).values_list("search_url_pattern", flat=True).first()
+            return plat or ""
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _save_pattern(platform_id: int | None, pattern: str) -> None:
+        """Persist a working search_url_pattern on the platform."""
+        if not platform_id:
+            return
+        try:
+            from marketradar.app.models import Platform
+            Platform.objects.filter(pk=platform_id).update(search_url_pattern=pattern)
+            logger.info("Saved search pattern '%s' for platform %s", pattern, platform_id)
+        except Exception as exc:
+            logger.debug("Could not save pattern: %s", exc)
 
 
 def _safe_float(value) -> float | None:

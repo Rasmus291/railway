@@ -114,7 +114,7 @@ def trigger_scrape(request):
     variant_stats: list[dict] = []
 
     for variant_query in query_variants:
-        products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details)
+        products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details, platform_id=platform.id)
         total_duration += report.duration_seconds
 
         if not report.success:
@@ -325,7 +325,7 @@ def trigger_scrape_async(request):
         errors: list[str] = []
 
         for variant_query in query_variants:
-            products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details)
+            products, report = scraper.run(variant_query, target_url=target_url, enrich_details=enrich_details, platform_id=platform.id)
             total_duration += report.duration_seconds
 
             if not report.success:
@@ -635,7 +635,7 @@ def quick_scrape(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    products, report = scraper.run(query, target_url=target_url)
+    products, report = scraper.run(query, target_url=target_url, platform_id=platform.id)
 
     sr = ScrapeResult.objects.create(
         platform=platform,

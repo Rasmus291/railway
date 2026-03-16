@@ -87,8 +87,9 @@ class ShopApothekeScraper(BaseScraper):
 
             try:
                 result = app.scrape_url(url, params={
-                    "formats": ["extract"],
+                    "formats": ["markdown", "extract"],
                     "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
+                    "timeout": 60000,
                 })
             except Exception as exc:
                 logger.warning("Firecrawl failed for %s: %s", url, exc)

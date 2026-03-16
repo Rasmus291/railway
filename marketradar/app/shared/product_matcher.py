@@ -52,8 +52,8 @@ MATCH_WEIGHTS = {
 
 # Score thresholds for linking decisions.
 SCORE_THRESHOLDS = {
-    "auto_match": 0.75,   # ≥ this → automatically assign same canonical_id
-    "likely":     0.50,   # ≥ this → flag as probable match (future use)
+    "auto_match": 0.46,   # ≥ this → automatically assign same canonical_id
+    "likely":     0.35,   # ≥ this → flag as probable match (future use)
 }
 
 # Price tolerance: products with prices within ±15% are considered similar.
@@ -61,7 +61,7 @@ PRICE_TOLERANCE = 0.15
 
 # Minimum name similarity (0–1) to get a positive name score contribution.
 # Below this, the name signal contributes 0.
-NAME_SIMILARITY_MIN = 0.60
+NAME_SIMILARITY_MIN = 0.50
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -256,10 +256,15 @@ def extract_quantity(name: str) -> tuple[float, str] | None:
 # ═══════════════════════════════════════════════════════════════════════
 
 def _score_name(name_a: str, name_b: str) -> float:
-    """Fuzzy name similarity using SequenceMatcher.
+    """Fuzzy name similarity using SequenceMatcher and distinctive word overlap.
 
     Returns 1.0 for identical names, 0.0 if below NAME_SIMILARITY_MIN.
     Names are lowercased and stripped before comparison.
+
+    Also uses:
+    - Core name comparison (stripped of quantities)
+    - Truncated comparison (first 6 words) to avoid penalty from long titles
+    - Distinctive word overlap (brand/product-specific words)
     """
     a = name_a.strip().lower()
     b = name_b.strip().lower()
@@ -269,8 +274,26 @@ def _score_name(name_a: str, name_b: str) -> float:
 
     ratio = SequenceMatcher(None, a, b).ratio()
 
-    # Below the minimum threshold → count as 0 (prevents weak matches
-    # from contributing to a misleadingly high overall score).
+    # Core name comparison (stripped of quantities)
+    core_a = strip_quantity_from_name(name_a)
+    core_b = strip_quantity_from_name(name_b)
+    if core_a and core_b:
+        core_ratio = SequenceMatcher(None, core_a, core_b).ratio()
+        ratio = max(ratio, core_ratio)
+
+        # Truncated comparison: first ~6 words of each core name
+        trunc_a = " ".join(core_a.split()[:6])
+        trunc_b = " ".join(core_b.split()[:6])
+        trunc_ratio = SequenceMatcher(None, trunc_a, trunc_b).ratio()
+        ratio = max(ratio, trunc_ratio)
+
+    # Distinctive word overlap: how many brand/unique words do they share?
+    from marketradar.app.shared.word_classifier import distinctive_word_overlap
+    dw_overlap = distinctive_word_overlap(name_a, name_b)
+    # Blend: if distinctive words overlap strongly, boost the score
+    if dw_overlap > 0:
+        ratio = max(ratio, dw_overlap)
+
     if ratio < NAME_SIMILARITY_MIN:
         return 0.0
 
@@ -289,7 +312,15 @@ def _score_brand(brand_a: str, brand_b: str) -> float:
     if not a or not b:
         return 0.0  # missing brand = no signal
 
-    return 1.0 if a == b else 0.0
+    if a == b:
+        return 1.0
+
+    # Partial match: one brand contained in the other
+    # (e.g. "Rabenhorst" in "Haus Rabenhorst O. Lauffs GmbH")
+    if a in b or b in a:
+        return 0.8
+
+    return 0.0
 
 
 def _score_price(price_a: float | None, price_b: float | None) -> float:
@@ -386,9 +417,19 @@ def compute_match_score(product_a, product_b) -> float:
     price_a = float(product_a.price) if product_a.price is not None else None
     price_b = float(product_b.price) if product_b.price is not None else None
 
+    # Brand score: also check if one brand appears in the other's product name
+    brand_score = _score_brand(brand_a, brand_b)
+    if brand_score == 0.0:
+        name_a_lower = (product_a.name or "").lower()
+        name_b_lower = (product_b.name or "").lower()
+        if brand_a and len(brand_a) >= 3 and brand_a.lower() in name_b_lower:
+            brand_score = 0.7
+        elif brand_b and len(brand_b) >= 3 and brand_b.lower() in name_a_lower:
+            brand_score = 0.7
+
     scores = {
         "name":     _score_name(product_a.name, product_b.name),
-        "brand":    _score_brand(brand_a, brand_b),
+        "brand":    brand_score,
         "price":    _score_price(price_a, price_b),
         "quantity": _score_quantity(product_a.name, product_b.name),
         "category": _score_category(product_a.category or "", product_b.category or ""),
@@ -403,18 +444,88 @@ def _get_brand_name(product) -> str:
     """Extract a brand name string from a product.
 
     Handles both Django ORM objects (product.brand.name) and plain
-    objects (product.brand as string).  Falls back to seller_name.
+    objects (product.brand as string).  Falls back to seller_name,
+    then tries to extract the brand from the beginning of the product name.
     """
     # Try brand.name (Django FK)
     brand = getattr(product, "brand", None)
     if brand is not None:
         if hasattr(brand, "name"):
-            return brand.name or ""
-        if isinstance(brand, str):
+            if brand.name:
+                return brand.name
+        elif isinstance(brand, str) and brand:
             return brand
 
     # Fallback: seller_name
-    return getattr(product, "seller_name", "") or ""
+    seller = getattr(product, "seller_name", "") or ""
+    if seller:
+        return seller
+
+    # Last resort: extract brand from the beginning of the product name.
+    # Many marketplaces put the brand first, e.g. "hohes C Multivitamin ..."
+    return _extract_brand_from_name(getattr(product, "name", "") or "")
+
+
+# Regex to split product name at typical brand/product boundaries
+_BRAND_SPLIT_RE = re.compile(
+    r"\s+[-–—|:]\s+|"   # " - ", " – ", " | ", ": "
+    r"\s*[,(]\s*"        # ", " or " ("
+)
+
+
+def _extract_brand_from_name(name: str) -> str:
+    """Try to extract the brand from the beginning of a product name.
+
+    Uses the word_classifier to identify distinctive (brand-like) words
+    at the beginning of the product name.
+
+    Examples:
+        "hohes C Multivitamin (12 x 0,5)"   → "hohes C"
+        "RABENHORST Wohlfühlen mit Eisen"    → "RABENHORST"
+        "Pfanner Multivitaminsaft 8 x 1l"    → "Pfanner"
+        "Dr. Wolz Vitalkomplex 500ml"        → "Dr. Wolz"
+        "Sanostol Multi-Vitamine: Für Kinder"→ "Sanostol"
+    """
+    if not name:
+        return ""
+
+    from marketradar.app.shared.word_classifier import is_distinctive_word
+
+    # Split at typical separators
+    parts = _BRAND_SPLIT_RE.split(name, maxsplit=1)
+    if not parts:
+        return ""
+
+    prefix = parts[0].strip()
+    words = prefix.split()
+    if not words:
+        return ""
+
+    # Collect leading distinctive words (stop at first common word)
+    # Limit to max 2 brand words (most brands are 1-2 words, e.g. "Dr. Wolz")
+    MAX_BRAND_WORDS = 2
+    brand_words = []
+    for word in words:
+        clean = re.sub(r"[®™©]+$", "", word)
+        if is_distinctive_word(clean):
+            brand_words.append(word)
+            if len(brand_words) >= MAX_BRAND_WORDS:
+                break
+        elif brand_words:
+            # Second chance: "Dr." prefix or short linking word (doesn't count toward limit)
+            if clean.endswith(".") or len(clean) <= 2:
+                brand_words.append(word)
+                continue
+            break
+        else:
+            # First word is common → check special case "hohes C"
+            if len(words) >= 2 and len(words[1]) <= 2 and words[1][0].isupper():
+                return " ".join(words[:2])
+            break
+
+    if brand_words:
+        return " ".join(brand_words)
+    return ""
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -429,7 +540,8 @@ def find_best_match(product, candidates) -> tuple | None:
         candidates: Iterable of products from OTHER platforms.
 
     Returns:
-        (best_candidate, score) if score ≥ auto_match threshold, else None.
+        (best_candidate, score) if score ≥ auto_match threshold AND
+        both names are sufficiently similar, else None.
     """
     best_score = 0.0
     best_candidate = None
@@ -437,8 +549,11 @@ def find_best_match(product, candidates) -> tuple | None:
     for candidate in candidates:
         score = compute_match_score(product, candidate)
         if score > best_score:
-            best_score = score
-            best_candidate = candidate
+            # Safety: require positive name similarity (not just brand/price match)
+            name_sim = _score_name(product.name, candidate.name)
+            if name_sim > 0:
+                best_score = score
+                best_candidate = candidate
 
     if best_score >= SCORE_THRESHOLDS["auto_match"]:
         return (best_candidate, best_score)
@@ -509,18 +624,25 @@ def assign_canonical_id(product) -> str:
         id=product.id  # exclude self
     ).select_related("brand")
 
-    # Pre-filter by brand if available (major performance boost).
+    # Pre-filter by brand if available.
+    # Also include products with NO brand (seller_name='') so that cross-
+    # platform matches are not missed when one side lacks brand info.
     brand_name = _get_brand_name(product)
     if brand_name:
         from django.db.models import Q
         candidates = candidates.filter(
             Q(brand__name__iexact=brand_name) |
-            Q(seller_name__iexact=brand_name)
+            Q(seller_name__iexact=brand_name) |
+            Q(seller_name="")  # include brandless products
         )
 
     # Pre-filter by category if available.
-    if product.category:
-        candidates = candidates.filter(category=product.category)
+    # "Sonstiges" is a catch-all category that should not restrict matching.
+    if product.category and product.category != "Sonstiges":
+        from django.db.models import Q as Q2
+        candidates = candidates.filter(
+            Q2(category=product.category) | Q2(category="") | Q2(category="Sonstiges")
+        )
 
     # If still no candidates with canonical_ids, also check unlinked products.
     if not candidates.exists():
@@ -534,10 +656,14 @@ def assign_canonical_id(product) -> str:
             from django.db.models import Q
             candidates = candidates.filter(
                 Q(brand__name__iexact=brand_name) |
-                Q(seller_name__iexact=brand_name)
+                Q(seller_name__iexact=brand_name) |
+                Q(seller_name="")
             )
-        if product.category:
-            candidates = candidates.filter(category=product.category)
+        if product.category and product.category != "Sonstiges":
+            from django.db.models import Q as Q2
+            candidates = candidates.filter(
+                Q2(category=product.category) | Q2(category="") | Q2(category="Sonstiges")
+            )
 
     # ── Score candidates ─────────────────────────────────────────────
     result = find_best_match(product, candidates[:500])  # cap for safety
