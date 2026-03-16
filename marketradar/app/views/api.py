@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 
-from marketradar.app.models import Platform, Product, ProductSnapshot, RawScrapeData, ScrapeResult
+from marketradar.app.models import Platform, Product, ProductSnapshot, KeywordRankSnapshot, RawScrapeData, ScrapeResult
 from marketradar.app.scrapers.registry import registry
 from marketradar.app.search_backends import generate_all_variants
 from marketradar.app.shared.product_matcher import assign_canonical_id
@@ -103,6 +103,7 @@ def trigger_scrape(request):
     all_products: list = []
     seen_external_ids: set = set()
     product_source_queries: dict = {}  # external_id → list of query variants
+    product_source_ranks: dict = {}    # external_id → {variant: best_rank}
     total_duration = 0.0
     all_success = True
     errors: list[str] = []
@@ -122,6 +123,11 @@ def trigger_scrape(request):
         for p in products:
             # Track which query variants found each product
             product_source_queries.setdefault(p.external_id, []).append(variant_query)
+            # Track best rank per keyword variant
+            if p.rank is not None:
+                ranks = product_source_ranks.setdefault(p.external_id, {})
+                prev_rank = ranks.get(variant_query)
+                ranks[variant_query] = min(prev_rank, p.rank) if prev_rank is not None else p.rank
             if p.external_id not in seen_external_ids:
                 seen_external_ids.add(p.external_id)
                 all_products.append(p)
@@ -218,6 +224,15 @@ def trigger_scrape(request):
         # Cross-platform canonical ID assignment
         assign_canonical_id(_obj)
 
+        # KeywordRankSnapshot: one record per keyword variant that found this product
+        for variant, best_rank in product_source_ranks.get(p.external_id, {}).items():
+            KeywordRankSnapshot.objects.create(
+                product=_obj,
+                scrape_result=sr,
+                keyword=variant,
+                rank=best_rank,
+            )
+
     sr.products_new = new_count
     sr.products_updated = updated_count
     sr.save(update_fields=["products_new", "products_updated"])
@@ -295,6 +310,8 @@ def trigger_scrape_async(request):
 
         all_products: list = []
         seen_external_ids: set = set()
+        product_source_queries: dict = {}  # external_id → list of query variants
+        product_source_ranks: dict = {}    # external_id → {variant: best_rank}
         total_duration = 0.0
         all_success = True
         errors: list[str] = []
@@ -310,6 +327,11 @@ def trigger_scrape_async(request):
                 continue
 
             for p in products:
+                product_source_queries.setdefault(p.external_id, []).append(variant_query)
+                if p.rank is not None:
+                    ranks = product_source_ranks.setdefault(p.external_id, {})
+                    prev_rank = ranks.get(variant_query)
+                    ranks[variant_query] = min(prev_rank, p.rank) if prev_rank is not None else p.rank
                 if p.external_id not in seen_external_ids:
                     seen_external_ids.add(p.external_id)
                     all_products.append(p)
@@ -328,7 +350,22 @@ def trigger_scrape_async(request):
         # Stage 2: Upsert products + create snapshots
         new_count = 0
         updated_count = 0
+        now_iso = timezone.now().isoformat()
         for p in all_products:
+            extra = dict(p.extra_data or {})
+            extra["found_via_queries"] = product_source_queries.get(p.external_id, [])
+
+            kw_first_seen = extra.get("keyword_first_seen", {})
+            for variant in product_source_queries.get(p.external_id, []):
+                if variant not in kw_first_seen:
+                    kw_first_seen[variant] = now_iso
+            extra["keyword_first_seen"] = kw_first_seen
+
+            kw_ranks = extra.get("keyword_ranks", {})
+            for variant, best_rank in product_source_ranks.get(p.external_id, {}).items():
+                kw_ranks[variant] = best_rank
+            extra["keyword_ranks"] = kw_ranks
+
             _obj, created = Product.objects.update_or_create(
                 platform=platform,
                 external_id=p.external_id,
@@ -346,7 +383,7 @@ def trigger_scrape_async(request):
                     "exact_sales": p.exact_sales,
                     "min_sales": p.min_sales,
                     "estimated_sales": p.estimated_sales,
-                    "extra_data": p.extra_data,
+                    "extra_data": extra,
                     "last_seen_at": timezone.now(),
                 },
             )
@@ -375,6 +412,15 @@ def trigger_scrape_async(request):
 
             # Cross-platform canonical ID assignment
             assign_canonical_id(_obj)
+
+            # KeywordRankSnapshot: one record per keyword variant that found this product
+            for variant, best_rank in product_source_ranks.get(p.external_id, {}).items():
+                KeywordRankSnapshot.objects.create(
+                    product=_obj,
+                    scrape_result=sr,
+                    keyword=variant,
+                    rank=best_rank,
+                )
 
         sr.status = "success" if combined_success else "failed"
         sr.products_found = len(all_products)
@@ -578,6 +624,15 @@ def quick_scrape(request):
 
         # Cross-platform canonical ID assignment
         assign_canonical_id(_obj)
+
+        # KeywordRankSnapshot for quick_scrape
+        if query and p.rank is not None:
+            KeywordRankSnapshot.objects.create(
+                product=_obj,
+                scrape_result=sr,
+                keyword=query,
+                rank=p.rank,
+            )
 
     sr.products_new = new_count
     sr.products_updated = updated_count

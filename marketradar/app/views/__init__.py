@@ -12,6 +12,7 @@ from .pages import (
     dashboard,
     platforms,
     products,
+    keywords,
     scrape,
     scrape_results,
     kpi_snapshots,

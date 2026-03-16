@@ -1,0 +1,232 @@
+{% extends "app/base.html" %}
+{% block title %}Keywords – MarketRadar{% endblock %}
+
+{% block content %}
+<style>
+    .kw-layout {
+        display: flex;
+        gap: 0;
+        min-height: calc(100vh - 80px);
+    }
+    /* ── Keyword sidebar ── */
+    .kw-sidebar {
+        width: 270px;
+        min-width: 220px;
+        flex-shrink: 0;
+        background: #f9f9f9;
+        border-right: 2px solid #e8e8e8;
+        padding: 1rem 0;
+        overflow-y: auto;
+    }
+    .kw-sidebar h2 {
+        font-size: 0.95rem;
+        color: #888;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        margin: 0 1rem 0.75rem;
+    }
+    .kw-platform-group {
+        margin-bottom: 1.25rem;
+    }
+    .kw-platform-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #888;
+        padding: 0.3rem 1rem 0.2rem;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .kw-btn {
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding: 0.45rem 1rem 0.45rem 1.5rem;
+        font-size: 0.84rem;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        color: #333;
+        border-left: 3px solid transparent;
+        transition: background .15s, border-color .15s;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .kw-btn:hover { background: #eef2ff; color: var(--lavita-blue); }
+    .kw-btn.active {
+        background: #e8f0fe;
+        border-left-color: var(--lavita-orange, #e87024);
+        color: var(--lavita-orange, #e87024);
+        font-weight: 600;
+    }
+    /* ── Main panel ── */
+    .kw-main {
+        flex: 1;
+        padding: 1.5rem 2rem;
+        overflow-x: auto;
+    }
+    .kw-header {
+        display: flex;
+        align-items: baseline;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    .kw-header h1 { margin: 0; font-size: 1.4rem; }
+    .kw-header .kw-meta { font-size: 0.82rem; color: #888; }
+    .kw-table th { font-size: 0.78rem; white-space: nowrap; }
+    .kw-table td { font-size: 0.82rem; vertical-align: top; }
+    .rank-pos { font-weight: 700; color: var(--lavita-orange, #e87024); font-size: 1rem; }
+    .badge-new-kw { background:#28a745; color:#fff; font-size:0.65rem; font-weight:700; padding:1px 6px; border-radius:8px; margin-left:4px; }
+    #kw-placeholder { color: #aaa; margin-top: 4rem; text-align: center; font-size: 1.1rem; }
+    .kw-loading { color: #888; font-size: 0.9rem; margin-top: 2rem; }
+</style>
+
+<div class="kw-layout">
+    <!-- ── Left sidebar ── -->
+    <aside class="kw-sidebar">
+        <h2>Keywords</h2>
+        {% for group in keyword_groups %}
+        <div class="kw-platform-group">
+            <div class="kw-platform-label">
+                {% if group.platform_key == "google_shopping" %}🛍{% else %}📦{% endif %}
+                {{ group.platform_name }}
+            </div>
+            {% for kw in group.keywords %}
+            <button class="kw-btn"
+                data-keyword="{{ kw }}"
+                data-platform-id="{{ group.platform_id }}"
+                data-platform-name="{{ group.platform_name }}"
+                onclick="selectKeyword(this)">
+                {{ kw }}
+            </button>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </aside>
+
+    <!-- ── Right main panel ── -->
+    <div class="kw-main">
+        <div id="kw-content">
+            <div id="kw-placeholder">← Keyword aus der linken Liste auswählen</div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    function esc(s) {
+        return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    window.selectKeyword = function(btn) {
+        // Highlight active button
+        document.querySelectorAll('.kw-btn').forEach(function(b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+
+        var keyword   = btn.getAttribute('data-keyword');
+        var platformId = btn.getAttribute('data-platform-id');
+        var platformName = btn.getAttribute('data-platform-name');
+
+        var content = document.getElementById('kw-content');
+        content.innerHTML = '<p class="kw-loading">Lade Top-30 für „' + esc(keyword) + '" (' + esc(platformName) + ')…</p>';
+
+        // Use search_exact so we get products indexed under this exact variant,
+        // sorted by rank ascending (lowest = best). Limit 30.
+        var url = '/api/products/?search_exact=' + encodeURIComponent(keyword)
+            + '&platform=' + encodeURIComponent(platformId)
+            + '&page_size=100';
+
+        fetch(url).then(function(r) { return r.json(); }).then(function(data) {
+            var rows = data.results || data;
+            // Sort client-side by keyword-specific rank (lowest = best position)
+            rows.sort(function(a, b) {
+                var kwA = (a.extra_data && a.extra_data.keyword_ranks) || {};
+                var kwB = (b.extra_data && b.extra_data.keyword_ranks) || {};
+                var rankA = kwA[keyword] != null ? kwA[keyword] : (a.rank != null ? a.rank : 9999);
+                var rankB = kwB[keyword] != null ? kwB[keyword] : (b.rank != null ? b.rank : 9999);
+                return rankA - rankB;
+            });
+            // Keep top 30 after sort
+            renderKeywordView(keyword, platformName, rows.slice(0, 30));
+        }).catch(function() {
+            content.innerHTML = '<p style="color:#dc3545;">Fehler beim Laden der Daten.</p>';
+        });
+    };
+
+    function renderKeywordView(keyword, platformName, rows) {
+        var content = document.getElementById('kw-content');
+
+        var html = '<div class="kw-header">'
+            + '<h1>🔑 ' + esc(keyword) + '</h1>'
+            + '<span class="kw-meta">' + esc(platformName) + ' · Top ' + rows.length + ' Produkte</span>'
+            + '</div>';
+
+        if (!rows.length) {
+            html += '<p style="color:#888;">Keine Produkte gefunden. Scrape für dieses Keyword starten?</p>';
+            content.innerHTML = html;
+            return;
+        }
+
+        html += '<table class="rankings-table kw-table">'
+            + '<thead><tr>'
+            + '<th>#</th>'
+            + '<th>Pos.</th>'
+            + '<th>Produkt</th>'
+            + '<th>Marke / Verkäufer</th>'
+            + '<th>Preis</th>'
+            + '<th>Bewertung</th>'
+            + '<th>Anz. Bewertungen</th>'
+            + '<th>Gesch. Verkäufe</th>'
+            + '<th>Erstmals gesehen</th>'
+            + '</tr></thead><tbody>';
+
+        rows.forEach(function(p, i) {
+            // Keyword-specific rank from extra_data.keyword_ranks; fallback to p.rank
+            var kwRanks = (p.extra_data && p.extra_data.keyword_ranks) || {};
+            var pos = kwRanks[keyword] != null ? kwRanks[keyword] : (p.rank != null ? p.rank : '–');
+
+            // "Neu" badge when first seen within 14 days
+            var newBadge = '';
+            if (p.days_since_first_seen != null && p.days_since_first_seen <= 14) {
+                var label = p.days_since_first_seen === 0 ? 'heute' : p.days_since_first_seen + 'T';
+                newBadge = '<span class="badge-new-kw">NEU ' + label + '</span>';
+            }
+
+            var priceStr = p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–';
+            var ratingStr = p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–';
+            var salesStr = p.estimated_sales_combined != null
+                ? p.estimated_sales_combined.toLocaleString('de-DE')
+                : (p.estimated_sales != null ? p.estimated_sales.toLocaleString('de-DE') : '–');
+            var firstSeen = p.first_seen_at
+                ? new Date(p.first_seen_at).toLocaleDateString('de-DE')
+                : '–';
+
+            var nameCell = '<strong>' + esc(p.name) + '</strong>' + newBadge
+                + (p.url ? '<br><a href="' + esc(p.url) + '" target="_blank" '
+                    + 'style="font-size:0.72rem;color:var(--lavita-blue);">Link ↗</a>' : '');
+
+            html += '<tr>'
+                + '<td>' + (i + 1) + '</td>'
+                + '<td><span class="rank-pos">' + pos + '</span></td>'
+                + '<td>' + nameCell + '</td>'
+                + '<td>' + esc((p.brand_name && p.brand_name !== 'None' ? p.brand_name : '') || p.seller_name || '–') + '</td>'
+                + '<td>' + priceStr + '</td>'
+                + '<td>' + ratingStr + '</td>'
+                + '<td>' + (p.review_count != null ? p.review_count.toLocaleString('de-DE') : '–') + '</td>'
+                + '<td>' + salesStr + '</td>'
+                + '<td>' + firstSeen + '</td>'
+                + '</tr>';
+        });
+
+        html += '</tbody></table>';
+        content.innerHTML = html;
+    }
+})();
+</script>
+{% endblock %}

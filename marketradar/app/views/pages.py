@@ -4,6 +4,20 @@ from django.shortcuts import render
 from marketradar.app.models.platform import Platform
 
 
+KEYWORD_LIST = [
+    "Mikronährstoffkonzentrat",
+    "LaVita",
+    "Vitalstoffdrink",
+    "All-in-One Supplement",
+    "Multivitamin",
+    "Multinährstoff",
+    "Longevity Supplement",
+    "Immunsystem Supplement",
+    "Vitamin Drink",
+    "Daily Essentials Supplement",
+]
+
+
 def dashboard(request):
     return render(request, "app/dashboard.html", {"active_page": "dashboard"})
 
@@ -14,6 +28,31 @@ def platforms(request):
 
 def products(request):
     return render(request, "app/products.html", {"active_page": "products"})
+
+
+def keywords(request):
+    """Keyword x Platform overview: shows keyword sidebar for configured platforms."""
+    # Only show platforms that have a scraper configured (active ones with known keys).
+    tracked_keys = {"google_shopping", "amazon"}
+    all_platforms = Platform.objects.filter(is_active=True).exclude(scraper_key="").exclude(scraper_key__isnull=True)
+
+    keyword_groups = []
+    for platform in all_platforms:
+        key = (platform.scraper_key or "").lower()
+        if not any(k in key for k in tracked_keys):
+            # Still include any active platform – just use a generic icon
+            pass
+        keyword_groups.append({
+            "platform_id": platform.id,
+            "platform_name": platform.name,
+            "platform_key": key,
+            "keywords": KEYWORD_LIST,
+        })
+
+    return render(request, "app/keywords.html", {
+        "active_page": "keywords",
+        "keyword_groups": keyword_groups,
+    })
 
 
 def scrape(request):
