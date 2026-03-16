@@ -2,20 +2,7 @@
 
 from django.shortcuts import render
 from marketradar.app.models.platform import Platform
-
-
-KEYWORD_LIST = [
-    "Mikronährstoffkonzentrat",
-    "LaVita",
-    "Vitalstoffdrink",
-    "All-in-One Supplement",
-    "Multivitamin",
-    "Multinährstoff",
-    "Longevity Supplement",
-    "Immunsystem Supplement",
-    "Vitamin Drink",
-    "Daily Essentials Supplement",
-]
+from marketradar.app.shared.keywords import MONITORING_KEYWORDS
 
 
 def dashboard(request):
@@ -46,7 +33,7 @@ def keywords(request):
             "platform_id": platform.id,
             "platform_name": platform.name,
             "platform_key": key,
-            "keywords": KEYWORD_LIST,
+            "keywords": MONITORING_KEYWORDS,
         })
 
     return render(request, "app/keywords.html", {

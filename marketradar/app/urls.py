@@ -15,6 +15,7 @@ from .views import (
     health,
     quick_scrape,
     add_website,
+    keyword_rank_history,
 )
 
 router = DefaultRouter()
@@ -34,4 +35,5 @@ urlpatterns = [
     path("health/", health, name="health"),
     path("quick-scrape/", quick_scrape, name="quick-scrape"),
     path("add-website/", add_website, name="add-website"),
+    path("keyword-rank-history/", keyword_rank_history, name="keyword-rank-history"),
 ]

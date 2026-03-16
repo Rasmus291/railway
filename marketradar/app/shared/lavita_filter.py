@@ -17,6 +17,7 @@ import logging
 import re
 
 from marketradar.app.scrapers.dataclasses import ScrapedProduct
+from marketradar.app.shared.keywords import MONITORING_KEYWORDS
 
 logger = logging.getLogger(__name__)
 
@@ -24,20 +25,7 @@ logger = logging.getLogger(__name__)
 # Diese Keywords werden als Suchquery an die Scraper übergeben.
 # Generische Begriffe werden mit "flüssig" kombiniert um irrelevante
 # Tabletten/Kapseln von vornherein zu reduzieren.
-SEARCH_KEYWORDS: list[str] = [
-    "Mikronährstoffkonzentrat",
-    "LaVita Konzentrat",
-    "Vitalstoffdrink",
-    "Vitalstoffkonzentrat",
-    "Multivitamin flüssig",
-    "Multinährstoff Konzentrat",
-    "Nahrungsergänzung flüssig Konzentrat",
-    "Vitamin Saftkonzentrat",
-    "Immunsystem Drink flüssig",
-    "Daily Essentials flüssig",
-    "All-in-One Supplement flüssig",
-    "Fruchtsaftkonzentrat Vitamine",
-]
+SEARCH_KEYWORDS: tuple[str, ...] = MONITORING_KEYWORDS
 
 # ── Stufe 2: Produktfilter-Keywords ──────────────────────────────────
 # Ergebnisse müssen mindestens eines dieser Wörter enthalten.

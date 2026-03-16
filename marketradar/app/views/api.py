@@ -725,3 +725,52 @@ def quick_scrape(request):
         },
         status=status.HTTP_201_CREATED,
     )
+
+
+# ------------------------------------------------------------------
+# keyword_rank_history
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def keyword_rank_history(request):
+    """Return rank history for a product+keyword combination.
+
+    GET /api/keyword-rank-history/?product_id=42&keyword=LaVita&days=30
+
+    Returns a list of {date, rank} objects sorted oldest→newest.
+    """
+    from datetime import timedelta, date
+
+    product_id = request.query_params.get("product_id", "").strip()
+    keyword = request.query_params.get("keyword", "").strip()
+    days_str = request.query_params.get("days", "30")
+
+    if not product_id or not keyword:
+        return Response(
+            {"error": "product_id and keyword are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        days = int(days_str)
+    except ValueError:
+        days = 30
+
+    cutoff = timezone.now() - timedelta(days=days)
+
+    snapshots = (
+        KeywordRankSnapshot.objects
+        .filter(product_id=product_id, keyword__iexact=keyword, captured_at__gte=cutoff)
+        .order_by("captured_at")
+        .values("rank", "captured_at")
+    )
+
+    data = [
+        {
+            "date": s["captured_at"].strftime("%Y-%m-%d"),
+            "rank": s["rank"],
+        }
+        for s in snapshots
+    ]
+
+    return Response(data)

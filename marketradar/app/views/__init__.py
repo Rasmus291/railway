@@ -8,6 +8,7 @@ from .api import (
     health,
     quick_scrape,
     add_website,
+    keyword_rank_history,
 )
 from .pages import (
     dashboard,
@@ -36,6 +37,7 @@ __all__ = [
     "health",
     "quick_scrape",
     "add_website",
+    "keyword_rank_history",
     "dashboard",
     "platforms",
     "products",
