@@ -53,3 +53,11 @@ def scrape_results(request):
 
 def kpi_snapshots(request):
     return render(request, "app/kpi_snapshots.html", {"active_page": "kpi_snapshots"})
+
+
+def product_explorer(request):
+    return render(request, "app/product_explorer.html", {"active_page": "explorer"})
+
+
+def product_detail(request, product_id):
+    return render(request, "app/product_detail.html", {"active_page": "explorer", "product_id": product_id})

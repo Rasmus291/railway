@@ -1,0 +1,534 @@
+{% extends "app/base.html" %}
+{% block title %}Produkt-Profil – MarketRadar{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Profile: fullscreen override ── */
+.main-content { max-width: 100%; padding: 0; }
+
+/* ── Profile header ── */
+.profile-header {
+    background: linear-gradient(135deg, var(--lavita-blumine-extra-dark) 0%, var(--lavita-blue) 100%);
+    padding: 2rem 2.5rem 1.5rem;
+    color: #fff;
+}
+.profile-breadcrumb {
+    font-size: 0.78rem;
+    color: rgba(255,255,255,0.55);
+    margin-bottom: 0.75rem;
+}
+.profile-breadcrumb a { color: rgba(255,255,255,0.7); text-decoration: none; }
+.profile-breadcrumb a:hover { color: #fff; text-decoration: underline; }
+
+.profile-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.profile-title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.3;
+    flex: 1;
+    min-width: 300px;
+}
+.profile-badges {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.pbadge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.pbadge-amazon  { background: #ff9900; color: #111; }
+.pbadge-google  { background: #4285f4; color: #fff; }
+.pbadge-ebay    { background: #e53238; color: #fff; }
+.pbadge-other   { background: rgba(255,255,255,0.2); color: #fff; }
+.pbadge-brand   { background: var(--lavita-orange); color: #fff; }
+.pbadge-canonical { background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); font-family: monospace; font-weight: 400; }
+
+.profile-link {
+    display: inline-block;
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: rgba(255,255,255,0.65);
+    text-decoration: none;
+}
+.profile-link:hover { color: #fff; text-decoration: underline; }
+
+/* ── Content body ── */
+.profile-body {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1.5rem 2rem 3rem;
+}
+
+/* ── Steckbrief grid ── */
+.steckbrief {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+}
+.steck-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+    border: 1px solid var(--lavita-tide-light);
+}
+.steck-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #999;
+    margin-bottom: 0.3rem;
+    font-weight: 600;
+}
+.steck-value {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--lavita-blumine-dark);
+    line-height: 1.2;
+}
+.steck-value.small { font-size: 0.95rem; }
+.steck-sub {
+    font-size: 0.75rem;
+    color: #888;
+    margin-top: 0.2rem;
+}
+
+/* ── Section cards ── */
+.profile-section {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+    border: 1px solid var(--lavita-tide-light);
+    margin-bottom: 1rem;
+}
+.profile-section h2 {
+    font-size: 1rem;
+    color: var(--lavita-blue);
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--lavita-tide-light);
+}
+
+/* ── Cross-platform table ── */
+.cross-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+.cross-table th {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    font-weight: 600;
+    color: var(--lavita-blumine);
+    background: var(--lavita-bg-light-alt);
+    border-bottom: 2px solid var(--lavita-tide);
+}
+.cross-table td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #eee;
+    vertical-align: middle;
+}
+.cross-table tr:hover { background: var(--lavita-tide-light); }
+.cross-table a { color: var(--lavita-blue); text-decoration: none; }
+.cross-table a:hover { text-decoration: underline; }
+
+/* ── Chart placeholders ── */
+.chart-container {
+    position: relative;
+    height: 220px;
+    width: 100%;
+}
+
+/* ── Stars ── */
+.stars-lg { color: #f5a623; font-size: 1.1rem; letter-spacing: 0; }
+
+/* ── Snapshot history table ── */
+.snapshot-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+.snapshot-table th {
+    text-align: left;
+    padding: 0.4rem 0.6rem;
+    font-weight: 600;
+    color: var(--lavita-blumine);
+    background: var(--lavita-bg-light-alt);
+    font-size: 0.75rem;
+    border-bottom: 2px solid var(--lavita-tide);
+}
+.snapshot-table td {
+    padding: 0.35rem 0.6rem;
+    border-bottom: 1px solid #f0f0f0;
+}
+.snapshot-table tr:hover { background: var(--lavita-tide-light); }
+.delta-up   { color: #dc3545; font-weight: 600; }
+.delta-down { color: #28a745; font-weight: 600; }
+
+/* ── Loading ── */
+.profile-loading {
+    text-align: center;
+    padding: 4rem 1rem;
+    color: #888;
+}
+.spinner {
+    display: inline-block;
+    width: 28px; height: 28px;
+    border: 3px solid var(--lavita-tide);
+    border-top-color: var(--lavita-orange);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-bottom: 0.75rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ═══════ Header ═══════ -->
+<div class="profile-header" id="profileHeader">
+    <div class="profile-breadcrumb" style="display:flex;align-items:center;gap:0.75rem;">
+        <a href="{% url 'page-explorer' %}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);text-decoration:none;font-size:0.8rem;font-weight:600;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">← Zurück</a>
+        <span style="color:rgba(255,255,255,0.4);">&rsaquo;</span>
+        <span id="breadcrumbName">Produkt</span>
+    </div>
+    <div class="profile-title-row">
+        <div class="profile-title" id="profileTitle">Wird geladen …</div>
+        <div class="profile-badges" id="profileBadges"></div>
+    </div>
+    <a class="profile-link" id="profileLink" href="#" target="_blank" rel="noopener">
+        → Auf der Plattform ansehen ↗
+    </a>
+</div>
+
+<!-- ═══════ Body ═══════ -->
+<div class="profile-body">
+
+    <!-- Loading -->
+    <div class="profile-loading" id="profileLoading">
+        <div class="spinner"></div>
+        <div>Profil wird geladen …</div>
+    </div>
+
+    <!-- Steckbrief KPI tiles -->
+    <div class="steckbrief" id="steckbrief" style="display:none;">
+        <div class="steck-card">
+            <div class="steck-label">Preis</div>
+            <div class="steck-value" id="steckPrice">—</div>
+            <div class="steck-sub" id="steckPriceSub"></div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Bewertung</div>
+            <div class="steck-value" id="steckRating">—</div>
+            <div class="steck-sub" id="steckReviews"></div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Verkäufe / Monat</div>
+            <div class="steck-value" id="steckSales">—</div>
+            <div class="steck-sub" id="steckSalesSub"></div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">BSR Rang</div>
+            <div class="steck-value" id="steckRank">—</div>
+            <div class="steck-sub" id="steckRankCat"></div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Verkäufer</div>
+            <div class="steck-value small" id="steckSeller">—</div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Marke</div>
+            <div class="steck-value small" id="steckBrand">—</div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Kategorie</div>
+            <div class="steck-value small" id="steckCategory">—</div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Erst gesehen</div>
+            <div class="steck-value small" id="steckFirstSeen">—</div>
+        </div>
+        <div class="steck-card">
+            <div class="steck-label">Zuletzt gesehen</div>
+            <div class="steck-value small" id="steckLastSeen">—</div>
+        </div>
+    </div>
+
+    <!-- Cross-Platform variants -->
+    <div class="profile-section" id="sectionCross" style="display:none;">
+        <h2>🔗 Cross-Platform & Größenvarianten</h2>
+        <p style="font-size:0.8rem;color:#888;margin-bottom:0.75rem;">
+            Produkte mit derselben Canonical-ID (<code id="crossCanonicalId"></code>)
+        </p>
+        <table class="cross-table">
+            <thead>
+            <tr>
+                <th>Plattform</th>
+                <th>Produktname</th>
+                <th>Preis</th>
+                <th>Rating</th>
+                <th>Reviews</th>
+            </tr>
+            </thead>
+            <tbody id="crossBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Rank history chart -->
+    <div class="profile-section" id="sectionRankChart" style="display:none;">
+        <h2>📊 Rang-Verlauf</h2>
+        <div class="chart-container">
+            <canvas id="chartRank"></canvas>
+        </div>
+    </div>
+
+    <!-- Review growth chart -->
+    <div class="profile-section" id="sectionReviewChart" style="display:none;">
+        <h2>⭐ Review-Wachstum</h2>
+        <div class="chart-container">
+            <canvas id="chartReview"></canvas>
+        </div>
+    </div>
+
+    <!-- Snapshot history table -->
+    <div class="profile-section" id="sectionSnapshots" style="display:none;">
+        <h2>📋 Snapshot-Historie</h2>
+        <table class="snapshot-table">
+            <thead>
+            <tr>
+                <th>Datum</th>
+                <th>Preis</th>
+                <th>Δ Preis</th>
+                <th>Rang</th>
+                <th>Δ Rang</th>
+                <th>Rating</th>
+                <th>Reviews</th>
+                <th>Δ Reviews</th>
+            </tr>
+            </thead>
+            <tbody id="snapshotBody"></tbody>
+        </table>
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+    // ── Extract product ID from URL ──
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const productId = pathParts[pathParts.length - 1];
+
+    // ── DOM refs ──
+    const $loading = document.getElementById('profileLoading');
+
+    // ── Helpers ──
+    function fmtPrice(v) {
+        if (v == null) return '—';
+        return parseFloat(v).toLocaleString('de-DE', { style:'currency', currency:'EUR' });
+    }
+    function fmtDate(iso) {
+        if (!iso) return '—';
+        return new Date(iso).toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    }
+    function fmtShortDate(iso) {
+        if (!iso) return '';
+        return new Date(iso).toLocaleDateString('de-DE', { day:'2-digit', month:'short' });
+    }
+    function platformBadgeClass(name) {
+        const k = (name || '').toLowerCase();
+        if (k.includes('amazon')) return 'pbadge-amazon';
+        if (k.includes('google')) return 'pbadge-google';
+        if (k.includes('ebay'))   return 'pbadge-ebay';
+        return 'pbadge-other';
+    }
+    function starsHtml(rating) {
+        if (rating == null) return '—';
+        const full = Math.floor(rating);
+        return `<span class="stars-lg">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span> ${rating}`;
+    }
+
+    // ── Load product data ──
+    async function loadProduct() {
+        try {
+            const resp = await fetch(`/api/products/${productId}/`);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const p = await resp.json();
+
+            const platformName = p.platform_name || p.platform_detail?.name || '';
+            const brandName    = p.brand_name || p.brand_detail?.name || '';
+
+            // Header
+            document.getElementById('breadcrumbName').textContent = p.name;
+            document.getElementById('profileTitle').textContent   = p.name;
+            document.title = `${p.name} – MarketRadar`;
+
+            const $badges = document.getElementById('profileBadges');
+            $badges.innerHTML = `
+                <span class="pbadge ${platformBadgeClass(platformName)}">${platformName}</span>
+                ${brandName ? `<span class="pbadge pbadge-brand">${brandName}</span>` : ''}
+                ${p.canonical_id ? `<span class="pbadge pbadge-canonical">${p.canonical_id}</span>` : ''}
+            `;
+
+            if (p.url) {
+                const $link = document.getElementById('profileLink');
+                $link.href = p.url;
+                $link.style.display = 'inline-block';
+            }
+
+            // Steckbrief
+            document.getElementById('steckPrice').textContent    = fmtPrice(p.price);
+            document.getElementById('steckRating').innerHTML     = starsHtml(p.rating);
+            document.getElementById('steckReviews').textContent  = `${(p.review_count || 0).toLocaleString('de-DE')} Bewertungen`;
+            document.getElementById('steckSeller').textContent   = p.seller_name || '—';
+            document.getElementById('steckBrand').textContent    = brandName || '—';
+            document.getElementById('steckCategory').textContent = p.category || '—';
+            document.getElementById('steckFirstSeen').textContent = fmtDate(p.first_seen_at);
+            document.getElementById('steckLastSeen').textContent  = fmtDate(p.last_seen_at);
+
+            // Sales
+            const sales = p.estimated_sales_combined || p.estimated_sales_30d || p.estimated_sales || p.min_sales || p.exact_sales;
+            document.getElementById('steckSales').textContent = sales ? `~${sales.toLocaleString('de-DE')}` : '—';
+            const salesParts = [];
+            if (p.exact_sales)               salesParts.push(`Exakt: ${p.exact_sales}`);
+            if (p.min_sales)                 salesParts.push(`Min: ${p.min_sales}`);
+            if (p.estimated_sales_30d)       salesParts.push(`30d: ${p.estimated_sales_30d}`);
+            if (p.estimated_sales)           salesParts.push(`Statisch: ${p.estimated_sales}`);
+            document.getElementById('steckSalesSub').textContent = salesParts.join(' · ');
+
+            // Rank
+            document.getElementById('steckRank').textContent    = p.rank ? `#${p.rank}` : '—';
+            document.getElementById('steckRankCat').textContent  = p.rank_category || '';
+
+            $loading.style.display = 'none';
+            document.getElementById('steckbrief').style.display = 'grid';
+
+            // Cross-platform
+            if (p.canonical_id) loadCrossPlatform(p.canonical_id, p.id);
+
+            // Snapshots
+            loadSnapshots(p.id);
+
+        } catch (err) {
+            $loading.innerHTML = `<div style="color:#c00;">Fehler: ${err.message}</div>`;
+        }
+    }
+
+    // ── Cross-platform products ──
+    async function loadCrossPlatform(canonicalId, currentId) {
+        try {
+            const resp = await fetch(`/api/products/?canonical_id=${canonicalId}&page_size=50`);
+            const data = await resp.json();
+            const items = (data.results || data || []).filter(p => p.id !== currentId);
+            if (items.length === 0) return;
+
+            document.getElementById('crossCanonicalId').textContent = canonicalId;
+            const $body = document.getElementById('crossBody');
+            $body.innerHTML = items.map(p => {
+                const pn = p.platform_name || p.platform_detail?.name || '';
+                return `<tr>
+                    <td><span class="pbadge ${platformBadgeClass(pn)}" style="font-size:0.65rem;">${pn}</span></td>
+                    <td><a href="/product/${p.id}/">${p.name}</a></td>
+                    <td>${fmtPrice(p.price)}</td>
+                    <td>${p.rating != null ? p.rating + ' ★' : '—'}</td>
+                    <td>${(p.review_count || 0).toLocaleString('de-DE')}</td>
+                </tr>`;
+            }).join('');
+
+            document.getElementById('sectionCross').style.display = 'block';
+        } catch (e) { console.warn('Cross-platform load error:', e); }
+    }
+
+    // ── Snapshots + charts ──
+    async function loadSnapshots(productId) {
+        try {
+            const resp = await fetch(`/api/product-snapshots/?product=${productId}&ordering=captured_at&page_size=200`);
+            const data = await resp.json();
+            const snaps = data.results || data || [];
+            if (snaps.length === 0) return;
+
+            // Table
+            const $body = document.getElementById('snapshotBody');
+            $body.innerHTML = snaps.slice().reverse().map(s => {
+                const priceDelta = s.price_delta != null
+                    ? `<span class="${parseFloat(s.price_delta) > 0 ? 'delta-up' : 'delta-down'}">${parseFloat(s.price_delta) > 0 ? '+' : ''}${fmtPrice(s.price_delta)}</span>`
+                    : '';
+                const rankDelta = s.rank_delta != null
+                    ? `<span class="${s.rank_delta > 0 ? 'delta-up' : 'delta-down'}">${s.rank_delta > 0 ? '+' : ''}${s.rank_delta}</span>`
+                    : '';
+                const revDelta = s.review_count_delta != null
+                    ? `<span class="${s.review_count_delta > 0 ? 'delta-down' : 'delta-up'}">${s.review_count_delta > 0 ? '+' : ''}${s.review_count_delta}</span>`
+                    : '';
+                return `<tr>
+                    <td>${fmtDate(s.captured_at)}</td>
+                    <td>${fmtPrice(s.price)}</td>
+                    <td>${priceDelta}</td>
+                    <td>${s.rank != null ? '#' + s.rank : '—'}</td>
+                    <td>${rankDelta}</td>
+                    <td>${s.rating != null ? s.rating + ' ★' : '—'}</td>
+                    <td>${(s.review_count || 0).toLocaleString('de-DE')}</td>
+                    <td>${revDelta}</td>
+                </tr>`;
+            }).join('');
+            document.getElementById('sectionSnapshots').style.display = 'block';
+
+            // Charts (only if Chart.js loaded)
+            if (typeof Chart === 'undefined') return;
+
+            const labels = snaps.map(s => fmtShortDate(s.captured_at));
+            const prices = snaps.map(s => s.price != null ? parseFloat(s.price) : null);
+            const ranks  = snaps.map(s => s.rank);
+            const reviews = snaps.map(s => s.review_count);
+
+            const chartOpts = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } },
+            };
+
+            // Rank chart (inverted — lower is better)
+            if (ranks.some(v => v != null)) {
+                new Chart(document.getElementById('chartRank'), {
+                    type: 'line',
+                    data: { labels, datasets: [{ data: ranks, borderColor: '#00497a', backgroundColor: 'rgba(0,73,122,0.08)', fill: true, tension: 0.3, pointRadius: 2 }] },
+                    options: { ...chartOpts, scales: { ...chartOpts.scales, y: { ...chartOpts.scales.y, reverse: true } } },
+                });
+                document.getElementById('sectionRankChart').style.display = 'block';
+            }
+
+            // Review chart
+            if (reviews.some(v => v != null)) {
+                new Chart(document.getElementById('chartReview'), {
+                    type: 'line',
+                    data: { labels, datasets: [{ data: reviews, borderColor: '#538d8b', backgroundColor: 'rgba(83,141,139,0.08)', fill: true, tension: 0.3, pointRadius: 2 }] },
+                    options: chartOpts,
+                });
+                document.getElementById('sectionReviewChart').style.display = 'block';
+            }
+
+        } catch (e) { console.warn('Snapshots load error:', e); }
+    }
+
+    // ── Init ──
+    loadProduct();
+})();
+</script>
+{% endblock %}

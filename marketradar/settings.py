@@ -147,7 +147,7 @@ FIRECRAWL_TIMEOUT_SECONDS = int(os.getenv('FIRECRAWL_TIMEOUT_SECONDS', '30'))
 SCRAPER_MAX_RETRIES = int(os.getenv('SCRAPER_MAX_RETRIES', '3'))
 SCRAPER_RETRY_DELAY = float(os.getenv('SCRAPER_RETRY_DELAY', '2.0'))
 SCRAPER_RATE_LIMIT_SECONDS = float(os.getenv('SCRAPER_RATE_LIMIT_SECONDS', '1.0'))
-SCRAPER_MAX_PAGES = int(os.getenv('SCRAPER_MAX_PAGES', '10'))
+SCRAPER_MAX_PAGES = int(os.getenv('SCRAPER_MAX_PAGES', '1'))
 SCRAPER_HARD_MAX_PAGES = int(os.getenv('SCRAPER_HARD_MAX_PAGES', '50'))
 
 # Sales estimation defaults (override via settings or .env)

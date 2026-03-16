@@ -38,20 +38,23 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
         return int(getattr(settings, "SCRAPER_MAX_PAGES", 10))
 
     def set_max_pages(self, max_pages) -> None:
-        """Set per-request pagination limit; accepts int-like values or 'all'."""
+        """Set per-request pagination limit; accepts int-like values or 'all'.
+
+        'all' means: fetch until no more results are returned (no cap).
+        """
         if max_pages in (None, ""):
             self._request_max_pages = None
             return
 
-        hard_max = int(getattr(settings, "SCRAPER_HARD_MAX_PAGES", 50))
         if isinstance(max_pages, str) and max_pages.strip().lower() == "all":
-            self._request_max_pages = hard_max
+            import sys
+            self._request_max_pages = sys.maxsize
             return
 
         value = int(max_pages)
         if value < 1:
             raise ValueError("max_pages must be >= 1")
-        self._request_max_pages = min(value, hard_max)
+        self._request_max_pages = value
 
     @staticmethod
     def _max_retries() -> int:
