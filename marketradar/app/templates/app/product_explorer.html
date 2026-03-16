@@ -706,7 +706,7 @@
         if ($brand.value)       params.set('brand', $brand.value);
         if ($category.value)    params.set('category', $category.value);
         if ($sort.value)        params.set('ordering', $sort.value);
-        if ($relevance.value)   params.set('min_relevance', $relevance.value);
+        if ($relevance.value)   params.set('relevance_min', $relevance.value);
 
         try {
             const resp = await fetch(`${API_BASE}?${params}`);
