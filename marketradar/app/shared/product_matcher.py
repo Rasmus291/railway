@@ -103,6 +103,125 @@ _UNIT_MULTIPLIER = {
     "kg": 1000,
 }
 
+# ═══════════════════════════════════════════════════════════════════════
+# SIZE-VARIANT GROUPING
+# Products from the same brand sold in different sizes/quantities
+# (e.g. "Vital Ultra 500ml" vs "Vital Ultra 2x500ml") share one
+# canonical_id.
+# ═══════════════════════════════════════════════════════════════════════
+
+# Multiplier-quantity combos: "2x500ml", "3 x 250 g", etc.
+_MULTI_QUANTITY_RE = re.compile(
+    r"\b\d+\s*x\s*\d+(?:[.,]\d+)?\s*"
+    r"(?:ml|l|liter|cl|g|kg|mg|"
+    r"stück|stk|stk\.|st\.|"
+    r"kapseln|tabletten|tabs|"
+    r"capsules|tablets|caps|"
+    r"sachets?|beutel|portionen|"
+    r"ampullen|flaschen)\b",
+    re.IGNORECASE,
+)
+
+# Pack descriptors: "2er Pack", "Doppelpack", "Vorratspackung", etc.
+_PACK_RE = re.compile(
+    r"\b\d+\s*(?:er)?\s*(?:pack|set|stück)\b|"
+    r"\b(?:doppelpack|dreierpack|vorratspackung|großpackung|sparpack|vorteilspack|multipack)\b",
+    re.IGNORECASE,
+)
+
+# Minimum base-name similarity for size-variant grouping.
+SIZE_VARIANT_NAME_MIN = 0.85
+
+
+def strip_quantity_from_name(name: str) -> str:
+    """Remove quantity/size info from a product name to get the base identity.
+
+    Examples:
+        "Vital Ultra 500ml"        → "vital ultra"
+        "Vital Ultra 2x500ml"      → "vital ultra"
+        "Vitamin D3 120 Kapseln"   → "vitamin d3"
+        "LaVita 500ml Doppelpack"  → "lavita"
+    """
+    text = name.strip()
+    # Remove multiplier-quantity combos first (e.g. "2x500ml")
+    text = _MULTI_QUANTITY_RE.sub("", text)
+    # Remove simple quantities (e.g. "500ml", "120 Kapseln")
+    text = _QUANTITY_RE.sub("", text)
+    # Remove pack descriptors
+    text = _PACK_RE.sub("", text)
+    # Clean up residual separators and whitespace
+    text = re.sub(r"\s*[-|,]+\s*$", "", text)
+    text = re.sub(r"^\s*[-|,]+\s*", "", text)
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    return text
+
+
+def _extract_unit_group(name: str) -> str | None:
+    """Extract the base unit group from a product name.
+
+    Returns "ml", "g", "mg", or "pcs" — or None if no unit found.
+    Products must share the same unit group to be considered size variants.
+    """
+    qty = extract_quantity(name)
+    if qty is None:
+        return None
+    return qty[1]  # base_unit after normalisation
+
+
+def find_size_variant(product):
+    """Find an existing product that is a size variant of the given product.
+
+    Looks for products with the same brand, matching base name (after
+    stripping quantity/size info), AND the same product form (unit group).
+    This prevents grouping "Product 60 Kapseln" with "Product 500ml"
+    since those are different products (pcs ≠ ml).
+
+    Searches across ALL platforms.  Returns the first match, or None.
+    """
+    from marketradar.app.models import Product
+
+    brand_name = _get_brand_name(product)
+    if not brand_name:
+        return None
+
+    base_name = strip_quantity_from_name(product.name)
+    if not base_name:
+        return None
+
+    product_unit = _extract_unit_group(product.name)
+    # If we can't determine the unit, skip variant grouping entirely
+    # to avoid false positives.
+    if product_unit is None:
+        return None
+
+    from django.db.models import Q
+
+    candidates = (
+        Product.objects
+        .exclude(id=product.id)
+        .filter(
+            Q(brand__name__iexact=brand_name)
+            | Q(seller_name__iexact=brand_name)
+        )
+        .exclude(canonical_id="")
+        .select_related("brand")[:200]
+    )
+
+    for candidate in candidates:
+        # Must have the same product form (unit group)
+        candidate_unit = _extract_unit_group(candidate.name)
+        if candidate_unit != product_unit:
+            continue
+
+        candidate_base = strip_quantity_from_name(candidate.name)
+        if not candidate_base:
+            continue
+        ratio = SequenceMatcher(None, base_name, candidate_base).ratio()
+        if ratio >= SIZE_VARIANT_NAME_MIN:
+            return candidate
+
+    return None
+
 
 def extract_quantity(name: str) -> tuple[float, str] | None:
     """Extract the first quantity (amount + normalised unit) from a product name.
@@ -352,6 +471,10 @@ def assign_canonical_id(product) -> str:
     """Assign a canonical_id to a product by matching against other platforms.
 
     Logic:
+        0. **Size-variant check** — if another product from the same brand has
+           the same base name (after stripping quantity/size info), reuse its
+           canonical_id.  E.g. "Vital Ultra 500ml" and "Vital Ultra 2x500ml"
+           will share the same ID.
         1. Look for products on OTHER platforms that might be the same product.
         2. Pre-filter candidates by brand/category to keep it fast.
         3. Score each candidate.
@@ -367,6 +490,15 @@ def assign_canonical_id(product) -> str:
         The assigned canonical_id (existing or newly matched).
     """
     from marketradar.app.models import Product
+
+    # ── Step 0: Size-variant grouping (same product, different size) ──
+    size_match = find_size_variant(product)
+    if size_match and size_match.canonical_id:
+        canonical_id = size_match.canonical_id
+        if product.canonical_id != canonical_id:
+            product.canonical_id = canonical_id
+            product.save(update_fields=["canonical_id"])
+        return canonical_id
 
     # ── Build candidate pool: products from OTHER platforms ───────────
     candidates = Product.objects.exclude(
