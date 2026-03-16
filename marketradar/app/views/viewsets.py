@@ -71,7 +71,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = Product.objects.select_related("platform")
     serializer_class = ProductSerializer
-    filterset_fields = ["platform", "category", "currency", "seller_name"]
+    filterset_fields = ["platform", "category", "currency", "seller_name", "canonical_id"]
     search_fields = ["name", "external_id"]
     ordering_fields = ["price", "rating", "last_seen_at", "rank"]
 
