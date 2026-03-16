@@ -82,6 +82,16 @@
     .badge-new-kw { background:#28a745; color:#fff; font-size:0.65rem; font-weight:700; padding:1px 6px; border-radius:8px; margin-left:4px; }
     #kw-placeholder { color: #aaa; margin-top: 4rem; text-align: center; font-size: 1.1rem; }
     .kw-loading { color: #888; font-size: 0.9rem; margin-top: 2rem; }
+    .sparkline-wrap { display: inline-block; vertical-align: middle; margin-left: 6px; cursor: pointer; }
+    .sparkline-wrap canvas { display: block; }
+    .rank-popover {
+        display: none; position: absolute; background: #fff; border: 1px solid #ddd;
+        border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+        padding: 0.75rem 1rem; z-index: 999; min-width: 280px; max-width: 340px;
+    }
+    .rank-popover h4 { margin: 0 0 0.5rem; font-size: 0.88rem; color: #333; }
+    .rank-popover .rank-chart-wrap { position: relative; }
+    .rank-popover canvas { display: block; width: 100%; }
 </style>
 
 <div class="kw-layout">
@@ -213,7 +223,16 @@
 
             html += '<tr>'
                 + '<td>' + (i + 1) + '</td>'
-                + '<td><span class="rank-pos">' + pos + '</span></td>'
+                + '<td>'
+                    + '<span class="rank-pos">' + pos + '</span>'
+                    + '<span class="sparkline-wrap" '
+                        + 'data-product-id="' + p.id + '" '
+                        + 'data-keyword="' + esc(keyword) + '" '
+                        + 'data-pos="' + pos + '" '
+                        + 'title="Klick: Ranking-Verlauf anzeigen">'
+                        + '<canvas width="48" height="18"></canvas>'
+                    + '</span>'
+                + '</td>'
                 + '<td>' + nameCell + '</td>'
                 + '<td>' + esc((p.brand_name && p.brand_name !== 'None' ? p.brand_name : '') || p.seller_name || '–') + '</td>'
                 + '<td>' + priceStr + '</td>'
@@ -226,7 +245,150 @@
 
         html += '</tbody></table>';
         content.innerHTML = html;
+
+        // Attach sparkline click handlers after DOM is updated
+        document.querySelectorAll('.sparkline-wrap').forEach(function(wrap) {
+            var canvas = wrap.querySelector('canvas');
+            // Draw at least a single-point sparkline from current rank if possible
+            var currentPos = parseInt(wrap.getAttribute('data-pos'), 10);
+            if (!isNaN(currentPos)) {
+                drawSparkline(canvas, [currentPos]);
+            } else {
+                drawSparklinePlaceholder(canvas);
+            }
+            wrap.addEventListener('click', function(e) {
+                e.stopPropagation();
+                showRankPopover(wrap, wrap.getAttribute('data-product-id'),
+                    wrap.getAttribute('data-keyword'), wrap.getAttribute('data-pos'));
+            });
+        });
     }
+
+    // ── Sparkline helpers ──────────────────────────────────────────
+
+    function drawSparklinePlaceholder(canvas) {
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#ccc';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(2, canvas.height / 2);
+        ctx.lineTo(canvas.width - 2, canvas.height / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    function drawSparkline(canvas, points) {
+        // points: array of numbers (ranks), left=oldest right=newest
+        // Invert y: lower rank = higher position = top of canvas
+        if (!points || points.length === 0) { drawSparklinePlaceholder(canvas); return; }
+        var w = canvas.width, h = canvas.height;
+        var min = Math.min.apply(null, points);
+        var max = Math.max.apply(null, points);
+        var range = max - min || 1;
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = '#e87024';
+        ctx.lineWidth = 1.5;
+
+        // Single data point: draw only an emphasized dot in the center height
+        if (points.length === 1) {
+            var y1 = h / 2;
+            var x1 = w / 2;
+            ctx.fillStyle = '#e87024';
+            ctx.beginPath();
+            ctx.arc(x1, y1, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+
+        ctx.beginPath();
+        points.forEach(function(v, idx) {
+            var x = (idx / (points.length - 1)) * (w - 4) + 2;
+            var y = h - 2 - ((v - min) / range) * (h - 4);  // lower rank = higher on canvas
+            if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        // Dot at latest point
+        var lx = w - 2, ly = h - 2 - ((points[points.length - 1] - min) / range) * (h - 4);
+        ctx.fillStyle = '#e87024';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function showRankPopover(anchor, productId, kw, currentRank) {
+        var popover = document.getElementById('rank-popover');
+        document.getElementById('rank-popover-title').textContent =
+            'Ranking-Verlauf – „' + kw + '"';
+        document.getElementById('rank-popover-msg').textContent = 'Lade…';
+        var canvas = document.getElementById('rank-popover-canvas');
+        drawSparklinePlaceholder(canvas);
+
+        // Position popover near anchor
+        var rect = anchor.getBoundingClientRect();
+        var scrollTop = window.scrollY || document.documentElement.scrollTop;
+        var scrollLeft = window.scrollX || document.documentElement.scrollLeft;
+        popover.style.top = (rect.bottom + scrollTop + 4) + 'px';
+        popover.style.left = Math.max(8, rect.left + scrollLeft - 100) + 'px';
+        popover.style.display = 'block';
+
+        fetch('/api/keyword-rank-history/?product_id=' + encodeURIComponent(productId)
+            + '&keyword=' + encodeURIComponent(kw) + '&days=30')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.length) {
+                    var fallbackRank = parseInt(currentRank, 10);
+                    if (!isNaN(fallbackRank)) {
+                        canvas.width = canvas.offsetWidth || 260;
+                        drawSparkline(canvas, [fallbackRank]);
+                        document.getElementById('rank-popover-msg').textContent =
+                            'Noch keine Historie – aktueller Rang: Pos. ' + fallbackRank + '.';
+                        return;
+                    }
+                    document.getElementById('rank-popover-msg').textContent =
+                        'Noch keine Verlaufsdaten (nächster Scrape erzeugt den 1. Datenpunkt).';
+                    return;
+                }
+                var points = data.map(function(d) { return d.rank; });
+                var first = data[0].date, last = data[data.length - 1].date;
+                var change = points[points.length - 1] - points[0];
+                var changeStr = change === 0 ? 'unverändert'
+                    : change < 0 ? '▲ ' + Math.abs(change) + ' besser'
+                    : '▼ ' + change + ' schlechter';
+
+                // Update canvas dimensions to match rendered size
+                canvas.width = canvas.offsetWidth || 260;
+                drawSparkline(canvas, points);
+                // Also update inline sparkline on anchor
+                var inlineCanvas = anchor.querySelector('canvas');
+                if (inlineCanvas) drawSparkline(inlineCanvas, points);
+
+                document.getElementById('rank-popover-msg').textContent =
+                    data.length + ' Datenpunkte · ' + first + ' – ' + last + ' · Trend: ' + changeStr;
+            })
+            .catch(function() {
+                document.getElementById('rank-popover-msg').textContent = 'Fehler beim Laden.';
+            });
+    }
+
+    // Close popover when clicking elsewhere
+    document.addEventListener('click', function() {
+        var p = document.getElementById('rank-popover');
+        if (p) p.style.display = 'none';
+    });
+
 })();
 </script>
+
+<!-- Rank history popover (singleton, positioned absolutely by JS) -->
+<div class="rank-popover" id="rank-popover">
+    <h4 id="rank-popover-title"></h4>
+    <div class="rank-chart-wrap">
+        <canvas id="rank-popover-canvas" height="80" style="width:100%;"></canvas>
+    </div>
+    <p id="rank-popover-msg" style="font-size:0.75rem;color:#888;margin:4px 0 0;"></p>
+</div>
+
 {% endblock %}

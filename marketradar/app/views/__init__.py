@@ -7,6 +7,7 @@ from .api import (
     kpi_comparison,
     health,
     quick_scrape,
+    keyword_rank_history,
 )
 from .pages import (
     dashboard,
@@ -16,6 +17,8 @@ from .pages import (
     scrape,
     scrape_results,
     kpi_snapshots,
+        product_explorer,
+    product_detail,
 )
 from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
