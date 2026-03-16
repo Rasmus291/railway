@@ -54,7 +54,7 @@ REST_FRAMEWORK = {
         'marketradar.app.search_backends.UmlautSearchFilter',
         'rest_framework.filters.OrderingFilter',
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'marketradar.app.pagination.FlexiblePageNumberPagination',
     'PAGE_SIZE': 100,
 }
 
