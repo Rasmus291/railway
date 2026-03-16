@@ -67,6 +67,10 @@ def trigger_scrape(request):
             {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
         )
 
+    # Fallback: use platform's website_url if no target_url provided
+    if not target_url and platform.website_url:
+        target_url = platform.website_url
+
     # Auto-resolve scraper_key from platform if not provided
     if not scraper_key:
         scraper_key = platform.scraper_key
@@ -280,6 +284,10 @@ def trigger_scrape_async(request):
         return Response(
             {"error": "Platform not found."}, status=status.HTTP_404_NOT_FOUND
         )
+
+    # Fallback: use platform's website_url if no target_url provided
+    if not target_url and platform.website_url:
+        target_url = platform.website_url
 
     # Auto-resolve scraper_key from platform if not provided
     if not scraper_key:
@@ -496,6 +504,71 @@ def kpi_comparison(request):
 
 
 # ------------------------------------------------------------------
+# add_website  (auto-create Platform from URL)
+# ------------------------------------------------------------------
+
+@api_view(["POST"])
+def add_website(request):
+    """Auto-create a Platform from a website URL.
+
+    Input:  {"url": "https://www.dm.de", "name": "DM"}
+    Output: {"id": 9, "name": "DM", "website_url": "https://www.dm.de", ...}
+
+    If a platform with the same domain already exists, returns it instead.
+    The new platform uses the ``firecrawl_search`` scraper and is immediately
+    ready to scrape by keyword.
+    """
+    from urllib.parse import urlparse
+
+    url = (request.data.get("url") or "").strip()
+    name = (request.data.get("name") or "").strip()
+
+    if not url:
+        return Response(
+            {"error": "url is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    parsed = urlparse(url)
+    if not parsed.netloc:
+        # Try adding https://
+        url = "https://" + url
+        parsed = urlparse(url)
+    if not parsed.netloc:
+        return Response(
+            {"error": "Invalid URL."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    domain = parsed.netloc.lower()
+    website_url = f"{parsed.scheme}://{domain}"
+
+    if not name:
+        # Derive name from domain: "www.dm.de" → "DM DE"
+        parts = domain.replace("www.", "").split(".")
+        name = " ".join(p.upper() for p in parts if p)
+
+    platform, created = Platform.objects.get_or_create(
+        website_url__icontains=domain,
+        defaults={
+            "name": name,
+            "website_url": website_url,
+            "scraper_key": "firecrawl_search",
+            "is_active": True,
+        },
+    )
+
+    return Response({
+        "id": platform.id,
+        "name": platform.name,
+        "website_url": platform.website_url,
+        "scraper_key": platform.scraper_key,
+        "is_active": platform.is_active,
+        "created": created,
+    }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+# ------------------------------------------------------------------
 # health
 # ------------------------------------------------------------------
 
@@ -539,12 +612,12 @@ def quick_scrape(request):
         defaults={
             "name": domain,
             "website_url": f"{parsed.scheme}://{domain}",
-            "scraper_key": "firecrawl_site",
+            "scraper_key": "firecrawl_search",
             "is_active": True,
         },
     )
 
-    scraper_key = "firecrawl_site"
+    scraper_key = platform.scraper_key or "firecrawl_search"
     try:
         scraper = registry.get_instance(scraper_key)
     except KeyError:

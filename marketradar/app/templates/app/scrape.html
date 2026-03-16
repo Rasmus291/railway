@@ -52,9 +52,28 @@
     <div id="scrape-status" style="margin-top:1rem;"></div>
 </div>
 
+<!-- Add new website -->
+<div class="search-box" style="margin-top:2rem;">
+    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neue Website hinzufügen</h3>
+    <p style="font-size:0.85rem;color:#666;margin-bottom:0.75rem;">
+        Gib eine beliebige Website-URL ein. Die Plattform wird automatisch erstellt und kann sofort nach Keywords gescrapt werden.
+    </p>
+    <form id="add-website-form" style="display:flex;flex-direction:column;gap:0.75rem;">
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Website-URL *</label>
+            <input class="search-input" type="url" id="add-website-url" placeholder="https://www.dm.de" style="width:100%;" required>
+        </div>
+        <div>
+            <label style="font-size:0.8rem;color:#666;">Name (optional, wird automatisch abgeleitet)</label>
+            <input class="search-input" type="text" id="add-website-name" placeholder="z.B. DM DE" style="width:100%;">
+        </div>
+        <button type="submit" class="search-btn" id="add-website-btn">➕ Website hinzufügen</button>
+    </form>
+    <div id="add-website-status" style="margin-top:0.75rem;"></div>
+</div>
+
 <!-- Available Scrapers -->
 <h2 style="margin-top:2rem;margin-bottom:1rem;">Verfügbare Scraper</h2>
-<table class="rankings-table">
     <thead>
         <tr>
             <th>Key</th>
@@ -185,6 +204,55 @@
         d.textContent = s || '';
         return d.innerHTML;
     }
+
+    // Add Website form
+    document.getElementById('add-website-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var statusDiv = document.getElementById('add-website-status');
+        var btn = document.getElementById('add-website-btn');
+        var url = document.getElementById('add-website-url').value.trim();
+        var name = document.getElementById('add-website-name').value.trim();
+
+        btn.disabled = true;
+        btn.textContent = '⏳ Wird angelegt…';
+        statusDiv.innerHTML = '';
+
+        fetch('/api/add-website/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({url: url, name: name})
+        }).then(r => r.json().then(d => ({ok: r.ok, data: d})))
+        .then(function(res) {
+            btn.disabled = false;
+            btn.textContent = '➕ Website hinzufügen';
+
+            if (res.ok) {
+                var d = res.data;
+                var msg = d.created
+                    ? '✓ <strong>' + esc(d.name) + '</strong> wurde als Plattform angelegt (ID=' + d.id + '). Scraper: ' + esc(d.scraper_key)
+                    : 'ℹ <strong>' + esc(d.name) + '</strong> existiert bereits (ID=' + d.id + ').';
+                statusDiv.innerHTML = '<p style="color:#28a745;">' + msg + '</p>';
+
+                // Add to platform dropdown if new
+                if (d.created) {
+                    var sel = document.getElementById('scrape-platform');
+                    var o = document.createElement('option');
+                    o.value = d.id;
+                    o.textContent = d.name;
+                    sel.appendChild(o);
+                    sel.value = d.id;
+                    sel.dispatchEvent(new Event('change'));
+                    platformData[d.id] = d;
+                }
+            } else {
+                statusDiv.innerHTML = '<p style="color:#dc3545;">' + esc(res.data.error || 'Fehler') + '</p>';
+            }
+        }).catch(function() {
+            btn.disabled = false;
+            btn.textContent = '➕ Website hinzufügen';
+            statusDiv.innerHTML = '<p style="color:#dc3545;">Netzwerkfehler</p>';
+        });
+    });
 })();
 </script>
 {% endblock %}

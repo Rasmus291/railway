@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+import hashlib
+import logging
+from urllib.parse import quote, urlparse
+
+from django.conf import settings
+
+from .base import BaseScraper
+from .dataclasses import ScrapedProduct
+from .registry import registry
+
+logger = logging.getLogger(__name__)
+
+# Common search URL patterns for ecommerce websites.
+# {base} = website origin (e.g. https://www.dm.de)
+# {query} = search keyword (URL-encoded)
+_SEARCH_PATTERNS = [
+    "{base}/search?q={query}",
+    "{base}/suche/?search={query}",
+    "{base}/suche/{query}/",
+    "{base}/search?query={query}",
+    "{base}/search/?q={query}",
+    "{base}/catalogsearch/result/?q={query}",  # Magento
+    "{base}/search?term={query}",
+    "{base}/search/{query}",
+]
+
+_PRODUCT_EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "products": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Full product name/title"},
+                    "price": {"type": "number", "description": "Price in EUR (numeric)"},
+                    "url": {"type": "string", "description": "Product detail page URL (absolute)"},
+                    "brand": {"type": "string", "description": "Brand or manufacturer name"},
+                    "rating": {"type": "number", "description": "Average rating (0-5 scale)"},
+                    "review_count": {"type": "integer", "description": "Number of reviews"},
+                    "image_url": {"type": "string", "description": "Product image URL"},
+                    "description": {"type": "string", "description": "Short product description"},
+                },
+            },
+        },
+    },
+}
+
+
+class FirecrawlSearchScraper(BaseScraper):
+    """Generic scraper for any website using Firecrawl.
+
+    Works with any ecommerce site by auto-detecting the search URL pattern.
+    The website URL is passed via the Platform's ``website_url`` field at
+    scrape time (via ``target_url`` kwarg) or stored on the Platform.
+
+    Usage:
+        POST /api/scrape/
+        {"platform_id": X, "query": "vitamin", "target_url": "https://www.dm.de"}
+
+    Or if the Platform has website_url set, just:
+        POST /api/scrape/
+        {"platform_id": X, "query": "vitamin"}
+    """
+
+    SCRAPER_KEY = "firecrawl_search"
+    SCRAPER_NAME = "Website (Firecrawl)"
+
+    _request_max_pages: int | None = None
+
+    def set_max_pages(self, max_pages) -> None:
+        if max_pages in (None, ""):
+            self._request_max_pages = None
+            return
+        if isinstance(max_pages, str) and max_pages.strip().lower() == "all":
+            import sys
+            self._request_max_pages = sys.maxsize
+            return
+        value = int(max_pages)
+        if value < 1:
+            raise ValueError("max_pages must be >= 1")
+        self._request_max_pages = value
+
+    def _max_pages(self) -> int:
+        if self._request_max_pages is not None:
+            return self._request_max_pages
+        return int(getattr(settings, "SCRAPER_MAX_PAGES", 1))
+
+    def scrape(self, query: str, target_url: str = "") -> list[ScrapedProduct]:
+        if not target_url:
+            raise ValueError(
+                "target_url (website URL) is required. "
+                "Either pass it in the request or set website_url on the Platform."
+            )
+        if not query:
+            raise ValueError("query (search keyword) is required.")
+
+        from firecrawl import FirecrawlApp
+
+        api_key = getattr(settings, "FIRECRAWL_API_KEY", "")
+        if not api_key:
+            raise ValueError("FIRECRAWL_API_KEY is not configured in Django settings.")
+
+        app = FirecrawlApp(api_key=api_key)
+        base_url = self._normalize_base_url(target_url)
+
+        # Try common search patterns to find one that returns products
+        search_url = None
+        items = []
+        for pattern in _SEARCH_PATTERNS:
+            candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
+            logger.info("Trying search pattern: %s", candidate_url)
+            try:
+                result = app.scrape_url(candidate_url, params={
+                    "formats": ["extract"],
+                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
+                })
+                items = self._parse_extract_result(result)
+                if items:
+                    search_url = pattern
+                    logger.info("Found working pattern: %s (%d products)", pattern, len(items))
+                    break
+            except Exception as exc:
+                logger.debug("Pattern %s failed: %s", pattern, exc)
+                continue
+
+        if not search_url:
+            logger.warning("No working search pattern found for %s", base_url)
+            return []
+
+        # First page already fetched above
+        all_products: list[ScrapedProduct] = []
+        seen_urls: set[str] = set()
+        domain = urlparse(base_url).netloc
+
+        for item in items:
+            product = self._to_scraped_product(item, 1, domain)
+            if product.url and product.url in seen_urls:
+                continue
+            if product.url:
+                seen_urls.add(product.url)
+            all_products.append(product)
+
+        logger.info("Page 1: %d products", len(all_products))
+
+        # Fetch remaining pages
+        max_pages = self._max_pages()
+        for page_num in range(2, max_pages + 1):
+            page_url = self._add_page_param(
+                search_url.format(base=base_url, query=quote(query, safe="")),
+                page_num,
+            )
+            logger.info("Scraping page %d: %s", page_num, page_url)
+
+            try:
+                result = app.scrape_url(page_url, params={
+                    "formats": ["extract"],
+                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
+                })
+            except Exception as exc:
+                logger.warning("Page %d failed: %s", page_num, exc)
+                break
+
+            items = self._parse_extract_result(result)
+            if not items:
+                break
+
+            new_count = 0
+            for item in items:
+                product = self._to_scraped_product(item, page_num, domain)
+                if product.url and product.url in seen_urls:
+                    continue
+                if product.url:
+                    seen_urls.add(product.url)
+                all_products.append(product)
+                new_count += 1
+
+            logger.info("Page %d: %d new products (total: %d)", page_num, new_count, len(all_products))
+
+        return all_products
+
+    @staticmethod
+    def _normalize_base_url(url: str) -> str:
+        parsed = urlparse(url)
+        if not parsed.scheme:
+            url = "https://" + url
+            parsed = urlparse(url)
+        return f"{parsed.scheme}://{parsed.netloc}"
+
+    @staticmethod
+    def _add_page_param(url: str, page: int) -> str:
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}page={page}"
+
+    @staticmethod
+    def _parse_extract_result(result) -> list[dict]:
+        if isinstance(result, dict):
+            extract = result.get("extract", {})
+        else:
+            extract = getattr(result, "extract", None) or {}
+        if isinstance(extract, dict):
+            return extract.get("products", [])
+        return []
+
+    @staticmethod
+    def _to_scraped_product(item: dict, page: int, domain: str) -> ScrapedProduct:
+        url = item.get("url", "")
+        if url:
+            ext_id = hashlib.md5(url.encode()).hexdigest()[:16]
+        else:
+            ext_id = hashlib.md5(item.get("name", "").encode()).hexdigest()[:16]
+
+        return ScrapedProduct(
+            external_id=ext_id,
+            name=item.get("name", ""),
+            url=url,
+            seller_name=item.get("brand", ""),
+            price=_safe_float(item.get("price")),
+            currency="EUR",
+            rating=_safe_float(item.get("rating")),
+            review_count=_safe_int(item.get("review_count")),
+            category="",
+            rank=None,
+            rank_category=domain,
+            extra_data={
+                "thumbnail": item.get("image_url", ""),
+                "description": item.get("description", ""),
+                "source_page": page,
+            },
+            raw_item=item,
+        )
+
+
+def _safe_float(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(value) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+# Self-register
+registry.register(FirecrawlSearchScraper.SCRAPER_KEY, FirecrawlSearchScraper)
