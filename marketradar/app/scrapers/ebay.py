@@ -11,10 +11,13 @@ class EbayScraper(SerpApiBaseScraper):
     ENGINE = "ebay"
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
-        raw = self._search({"_nkw": query, "ebay_domain": "ebay.de"})
+        items = self._search_all_pages(
+            {"_nkw": query, "ebay_domain": "ebay.de"},
+            results_key="organic_results",
+        )
         results: list[ScrapedProduct] = []
 
-        for item in raw.get("organic_results", []):
+        for item in items:
             results.append(
                 ScrapedProduct(
                     external_id=item.get("product_id", ""),
