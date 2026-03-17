@@ -13,11 +13,14 @@ from .views import (
     kpis,
     kpi_comparison,
     health,
+    serpapi_account,
     quick_scrape,
     add_website,
     keyword_rank_history,
     relevance_test,
     enrich_amazon_descriptions,
+    product_group_profile,
+    product_groups_list,
 )
 
 router = DefaultRouter()
@@ -35,9 +38,12 @@ urlpatterns = [
     path("kpis/", kpis, name="kpis"),
     path("kpis/comparison/", kpi_comparison, name="kpi-comparison"),
     path("health/", health, name="health"),
+    path("serpapi-account/", serpapi_account, name="serpapi-account"),
     path("quick-scrape/", quick_scrape, name="quick-scrape"),
     path("add-website/", add_website, name="add-website"),
     path("keyword-rank-history/", keyword_rank_history, name="keyword-rank-history"),
     path("relevance-test/", relevance_test, name="relevance-test"),
     path("enrich-amazon-descriptions/", enrich_amazon_descriptions, name="enrich-amazon-descriptions"),
+    path("product-group/", product_group_profile, name="product-group-profile"),
+    path("product-groups/", product_groups_list, name="product-groups-list"),
 ]

@@ -26,6 +26,15 @@
 
     <!-- DEBUG-PANEL — remove this line before production -->
     <a href="{% url 'page-debug-panel' %}" class="sidebar-link {% if active_page == 'debug_panel' %}active{% endif %}" style="margin-top:1rem; border-top:1px solid rgba(255,255,255,0.1); padding-top:0.8rem;">🔧 Debug Panel</a>
+
+    <!-- SerpApi Credits -->
+    <div id="sidebar-credits" style="margin-top:auto; padding:0.75rem 1rem; border-top:1px solid rgba(255,255,255,0.15); font-size:0.75rem; color:rgba(255,255,255,0.6);">
+        <div style="margin-bottom:0.3rem;">🔑 SerpApi</div>
+        <div id="sidebar-credits-text" style="color:rgba(255,255,255,0.8);">…</div>
+        <div style="background:rgba(255,255,255,0.15); border-radius:3px; height:5px; margin-top:0.3rem;">
+            <div id="sidebar-credits-bar" style="height:100%; border-radius:3px; width:0%; transition:width 0.3s;"></div>
+        </div>
+    </div>
 </nav>
 
 <!-- Main Content -->
@@ -38,6 +47,24 @@
 
 <script src="{% static 'js/sidebar.js' %}"></script>
 <script src="{% static 'js/scrolltop.js' %}"></script>
+<script>
+(function() {
+    fetch('/api/serpapi-account/').then(function(r){return r.json();}).then(function(d) {
+        if (d.error) return;
+        var used = d.this_month_usage || 0;
+        var total = d.searches_per_month || 1;
+        var left = d.total_searches_left || 0;
+        var pct = Math.round((used / total) * 100);
+        var bar = document.getElementById('sidebar-credits-bar');
+        var txt = document.getElementById('sidebar-credits-text');
+        if (txt) txt.textContent = left + ' / ' + total + ' übrig';
+        if (bar) {
+            bar.style.width = pct + '%';
+            bar.style.background = pct > 80 ? '#dc3545' : pct > 50 ? '#ffc107' : '#28a745';
+        }
+    }).catch(function(){});
+})();
+</script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

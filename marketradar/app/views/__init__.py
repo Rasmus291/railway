@@ -6,11 +6,14 @@ from .api import (
     kpis,
     kpi_comparison,
     health,
+    serpapi_account,
     quick_scrape,
     add_website,
     keyword_rank_history,
     relevance_test,
     enrich_amazon_descriptions,
+    product_group_profile,
+    product_groups_list,
 )
 from .pages import (
     dashboard,
@@ -22,6 +25,7 @@ from .pages import (
     kpi_snapshots,
     product_explorer,
     product_detail,
+    product_group,
 )
 from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
@@ -37,11 +41,14 @@ __all__ = [
     "kpis",
     "kpi_comparison",
     "health",
+    "serpapi_account",
     "quick_scrape",
     "add_website",
     "keyword_rank_history",
     "relevance_test",
     "enrich_amazon_descriptions",
+    "product_group_profile",
+    "product_groups_list",
     "dashboard",
     "platforms",
     "products",
@@ -50,6 +57,7 @@ __all__ = [
     "kpi_snapshots",
     "product_explorer",
     "product_detail",
+    "product_group",
     "debug_panel_page",  # DEBUG-PANEL — remove before production
     "debug_panel_api",   # DEBUG-PANEL — remove before production
 ]

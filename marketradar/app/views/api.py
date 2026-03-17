@@ -578,6 +578,36 @@ def health(request):
     return Response({"status": "ok"})
 
 
+@api_view(["GET"])
+def serpapi_account(request):
+    """Return SerpApi credit usage from the account endpoint."""
+    import requests as http_requests
+    from django.conf import settings as django_settings
+
+    api_key = getattr(django_settings, "SERPAPI_KEY", "")
+    if not api_key:
+        return Response({"error": "SERPAPI_KEY not configured."}, status=500)
+
+    try:
+        r = http_requests.get(
+            "https://serpapi.com/account.json",
+            params={"api_key": api_key},
+            timeout=10,
+        )
+        r.raise_for_status()
+        data = r.json()
+        return Response({
+            "plan_name": data.get("plan_name", ""),
+            "searches_per_month": data.get("searches_per_month"),
+            "total_searches_left": data.get("total_searches_left"),
+            "this_month_usage": data.get("this_month_usage"),
+            "this_hour_searches": data.get("this_hour_searches"),
+            "last_hour_searches": data.get("last_hour_searches"),
+        })
+    except Exception as exc:
+        return Response({"error": str(exc)}, status=502)
+
+
 # ------------------------------------------------------------------
 # quick_scrape  (URL + keyword → firecrawl_site, auto-platform)
 # ------------------------------------------------------------------
@@ -927,4 +957,302 @@ def enrich_amazon_descriptions(request):
         "failed": failed,
         "total": total,
         "results": results,
+    })
+
+
+# ------------------------------------------------------------------
+# product_group_profile  (canonical_id-centric product profile)
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def product_groups_list(request):
+    """Return a lightweight list of all product groups (one entry per canonical_id).
+
+    GET /api/product-groups/
+
+    Query params:
+        search     — filter by base name (case-insensitive contains)
+        platform   — filter by platform id
+        ordering   — field to sort by (default: -last_seen_at)
+        page       — page number (default: 1)
+        page_size  — results per page (default: 25)
+
+    Each entry contains:
+        canonical_id, base_name, thumbnail, variant_count, platform_count,
+        platforms (list of names), price_min, price_max, avg_rating,
+        total_reviews, last_seen_at
+    """
+    from marketradar.app.shared.product_matcher import strip_quantity_from_name
+    from marketradar.app.shared.product_matcher import extract_quantity
+    import re as _re
+
+    # Matches multi-pack prefix with multiplier > 1, e.g. "3 x 200ml", "6x1l"
+    # but NOT "1 x 1,5l" (single unit written as pack notation)
+    _REAL_MULTI_RE = _re.compile(
+        r"\b([2-9]\d*)\s*x\s*\d+(?:[.,]\d+)?\s*"
+        r"(?:ml|l|liter|cl|g|kg|mg|stück|stk|stk\.|st\.|"
+        r"kapseln|tabletten|tabs|capsules|tablets|caps|"
+        r"sachets?|beutel|portionen|ampullen|flaschen)\b",
+        _re.IGNORECASE,
+    )
+
+    def _base_sort_key(p):
+        """Sort key to identify the base (single-unit) product within a group."""
+        qty = extract_quantity(p.name)
+        if qty is None:
+            return (1, float("inf"))
+        normalised_amount, _ = qty
+        # Only treat as multi-pack if multiplier is ≥ 2 (not "1 x ...")
+        is_multi = bool(_REAL_MULTI_RE.search(p.name))
+        return (1 if is_multi else 0, normalised_amount)
+
+    # ── Aggregate all products by canonical_id ───────────────────────
+    qs = (
+        Product.objects
+        .exclude(canonical_id="")
+        .select_related("platform", "brand")
+        .order_by("canonical_id", "-last_seen_at")
+    )
+
+    # Optional platform filter
+    platform_filter = request.query_params.get("platform", "").strip()
+    if platform_filter:
+        try:
+            qs = qs.filter(platform_id=int(platform_filter))
+        except ValueError:
+            pass
+
+    # Optional search filter
+    search = request.query_params.get("search", "").strip()
+    if search:
+        qs = qs.filter(name__icontains=search)
+
+    # Build groups dict
+    groups: dict[str, dict] = {}
+    for p in qs:
+        cid = p.canonical_id
+        if cid not in groups:
+            base = strip_quantity_from_name(p.name)
+            groups[cid] = {
+                "canonical_id": cid,
+                "base_name": base.title() if base else p.name,
+                "variant_count": 0,
+                "platform_ids": set(),
+                "platform_names": [],
+                "prices": [],
+                "ratings": [],
+                "review_counts": [],
+                "last_seen_at": p.last_seen_at,
+                "_products": [],  # collect all products to find base variant
+            }
+        g = groups[cid]
+        g["variant_count"] += 1
+        g["_products"].append(p)
+        if p.platform_id not in g["platform_ids"]:
+            g["platform_ids"].add(p.platform_id)
+            g["platform_names"].append(p.platform.name)
+        if p.price is not None:
+            g["prices"].append(float(p.price))
+        if p.rating is not None:
+            g["ratings"].append(float(p.rating))
+        if p.review_count is not None:
+            g["review_counts"].append(p.review_count)
+
+    # Serialize
+    items = []
+    for g in groups.values():
+        prices = g["prices"]
+        ratings = g["ratings"]
+        # Determine base product (smallest single-unit variant)
+        base_p = sorted(g["_products"], key=_base_sort_key)[0]
+        thumbnail = (base_p.extra_data or {}).get("thumbnail", "")
+        items.append({
+            "canonical_id": g["canonical_id"],
+            "base_name": g["base_name"],
+            "thumbnail": thumbnail,
+            "variant_count": g["variant_count"],
+            "platform_count": len(g["platform_ids"]),
+            "platforms": g["platform_names"],
+            "price_min": min(prices) if prices else None,
+            "price_max": max(prices) if prices else None,
+            "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+            "total_reviews": sum(g["review_counts"]) if g["review_counts"] else None,
+            "last_seen_at": g["last_seen_at"],
+        })
+
+    # Ordering
+    ordering = request.query_params.get("ordering", "-last_seen_at").strip()
+    reverse = ordering.startswith("-")
+    order_field = ordering.lstrip("-")
+    sortable = {"last_seen_at", "base_name", "variant_count", "platform_count", "avg_rating", "price_min"}
+    if order_field in sortable:
+        items.sort(key=lambda x: (x[order_field] is None, x[order_field] or ""), reverse=reverse)
+
+    # Pagination
+    try:
+        page = max(1, int(request.query_params.get("page", 1)))
+        page_size = min(100, max(1, int(request.query_params.get("page_size", 25))))
+    except ValueError:
+        page, page_size = 1, 25
+
+    total = len(items)
+    start = (page - 1) * page_size
+    end = start + page_size
+
+    return Response({
+        "count": total,
+        "next": None if end >= total else f"?page={page + 1}&page_size={page_size}",
+        "previous": None if page <= 1 else f"?page={page - 1}&page_size={page_size}",
+        "results": items[start:end],
+    })
+
+
+@api_view(["GET"])
+def product_group_profile(request):
+    """Return a unified product profile for all listings sharing one canonical_id.
+
+    GET /api/product-group/?canonical_id=P000001
+
+    Instead of viewing one platform page, this aggregates ALL products
+    (across ALL platforms) that have been matched to the same physical
+    product.  Size variants (e.g. 200ml / 3x200ml / 6x200ml) are shown
+    as individual variant entries under one shared profile.
+
+    Response:
+        canonical_id     — the shared product identity key
+        base_name        — product name without quantity/size info
+        platforms        — list of {id, name} tags  (which shops carry it)
+        platform_count   — number of distinct platforms
+        variant_count    — number of individual product listings
+        variants         — array of per-listing details
+        price_range      — {min, max} across all variants
+        avg_rating       — average rating across all variants
+        total_reviews    — sum of review_count across all variants
+    """
+    from marketradar.app.shared.product_matcher import (
+        strip_quantity_from_name,
+        extract_quantity,
+        _QUANTITY_RE,
+        _MULTI_QUANTITY_RE,
+    )
+    import re as _re2
+    # Multi-pack only when multiplier ≥ 2 (excludes "1 x 1,5l" single-unit notation)
+    _REAL_MULTI_RE2 = _re2.compile(
+        r"\b([2-9]\d*)\s*x\s*\d+(?:[.,]\d+)?\s*"
+        r"(?:ml|l|liter|cl|g|kg|mg|stück|stk|stk\.|st\.|"
+        r"kapseln|tabletten|tabs|capsules|tablets|caps|"
+        r"sachets?|beutel|portionen|ampullen|flaschen)\b",
+        _re2.IGNORECASE,
+    )
+
+    canonical_id = request.query_params.get("canonical_id", "").strip()
+    if not canonical_id:
+        return Response(
+            {"error": "canonical_id is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    products_qs = (
+        Product.objects
+        .filter(canonical_id=canonical_id)
+        .select_related("platform", "brand")
+        .order_by("platform__name", "name")
+    )
+
+    if not products_qs.exists():
+        return Response(
+            {"error": f"No products found for canonical_id '{canonical_id}'."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # ── Platform tags ────────────────────────────────────────────────
+    platforms_seen: dict = {}
+    for p in products_qs:
+        if p.platform_id not in platforms_seen:
+            platforms_seen[p.platform_id] = {
+                "id": p.platform_id,
+                "name": p.platform.name,
+                "scraper_key": p.platform.scraper_key,
+            }
+
+    # ── Base name (first product, quantity stripped) ─────────────────
+    first = products_qs.first()
+    raw_base = strip_quantity_from_name(first.name)
+    base_name = raw_base.title() if raw_base else first.name
+
+    # ── Variants ────────────────────────────────────────────────────
+    variants = []
+    for p in products_qs:
+        # Extract human-readable size label from product name
+        multi_m = _MULTI_QUANTITY_RE.search(p.name)
+        single_m = _QUANTITY_RE.search(p.name)
+        if multi_m:
+            size_label = multi_m.group(0).strip()
+        elif single_m:
+            size_label = single_m.group(0).strip()
+        else:
+            size_label = None
+
+        variants.append({
+            "product_id": p.id,
+            "external_id": p.external_id,
+            "name": p.name,
+            "platform_id": p.platform_id,
+            "platform_name": p.platform.name,
+            "brand_name": p.brand.name if p.brand else "",
+            "seller_name": p.seller_name,
+            "size": size_label,
+            "price": float(p.price) if p.price is not None else None,
+            "currency": p.currency,
+            "rating": float(p.rating) if p.rating is not None else None,
+            "review_count": p.review_count,
+            "rank": p.rank,
+            "rank_category": p.rank_category,
+            "exact_sales": p.exact_sales,
+            "min_sales": p.min_sales,
+            "estimated_sales_combined": p.estimated_sales_combined,
+            "url": p.url,
+            "first_seen_at": p.first_seen_at,
+            "last_seen_at": p.last_seen_at,
+        })
+
+    # ── Determine base product (smallest single unit / lowest quantity) ──
+    # Sort variants by normalised quantity to find the "base" (individual) product.
+    # A variant with no parseable quantity gets a very large sort key so it falls last.
+    def _variant_sort_key(v):
+        qty = extract_quantity(v["name"])
+        if qty is None:
+            return (1, float("inf"))
+        normalised_amount, _ = qty
+        # Multi-pack only when multiplier ≥ 2 (excludes "1 x 1,5l" single-unit notation)
+        is_multi = bool(_REAL_MULTI_RE2.search(v["name"]))
+        return (1 if is_multi else 0, normalised_amount)
+
+    sorted_variants = sorted(variants, key=_variant_sort_key)
+    base_variant = sorted_variants[0] if sorted_variants else None
+
+    # Attach thumbnail to base_variant from the matching Product's extra_data
+    if base_variant:
+        bp = products_qs.filter(id=base_variant["product_id"]).first()
+        base_variant["thumbnail"] = (bp.extra_data or {}).get("thumbnail", "") if bp else ""
+
+    # ── Aggregate stats ──────────────────────────────────────────────
+    prices = [v["price"] for v in variants if v["price"] is not None]
+    ratings = [v["rating"] for v in variants if v["rating"] is not None]
+    review_counts = [v["review_count"] for v in variants if v["review_count"] is not None]
+
+    return Response({
+        "canonical_id": canonical_id,
+        "base_name": base_name,
+        "base_product": base_variant,
+        "platforms": list(platforms_seen.values()),
+        "platform_count": len(platforms_seen),
+        "variant_count": len(variants),
+        "variants": sorted_variants,
+        "price_range": {
+            "min": min(prices) if prices else None,
+            "max": max(prices) if prices else None,
+        },
+        "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+        "total_reviews": sum(review_counts) if review_counts else None,
     })

@@ -1,0 +1,448 @@
+{% extends "app/base.html" %}
+{% block title %}Produkt-Profil – MarketRadar{% endblock %}
+
+{% block extra_css %}
+<style>
+.main-content { max-width: 100%; padding: 0; }
+
+/* ── Profile header ── */
+.profile-header {
+    background: linear-gradient(135deg, var(--lavita-blumine-extra-dark) 0%, var(--lavita-blue) 100%);
+    padding: 2rem 2.5rem 1.5rem;
+    color: #fff;
+}
+.profile-breadcrumb {
+    font-size: 0.78rem;
+    color: rgba(255,255,255,0.55);
+    margin-bottom: 0.75rem;
+}
+.profile-breadcrumb a { color: rgba(255,255,255,0.7); text-decoration: none; }
+.profile-breadcrumb a:hover { color: #fff; text-decoration: underline; }
+
+.profile-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.profile-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.3;
+    flex: 1;
+    min-width: 300px;
+}
+.pbadge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-right: 4px;
+}
+.pbadge-platform { background: rgba(255,255,255,0.2); color: #fff; }
+.pbadge-canonical { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.75); font-family: monospace; font-weight: 400; }
+
+/* ── Body ── */
+.profile-body {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1.5rem 2rem 3rem;
+}
+
+/* ── KPI grid ── */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.75rem;
+}
+.kpi-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+    border: 1px solid var(--lavita-tide-light);
+}
+.kpi-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; color: #999; margin-bottom: 0.3rem; font-weight: 600; }
+.kpi-value { font-size: 1.3rem; font-weight: 700; color: var(--lavita-blumine-dark); }
+.kpi-sub { font-size: 0.72rem; color: #aaa; margin-top: 0.2rem; }
+
+/* ── Base product card ── */
+.base-product-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+    background: #fff;
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    border: 1px solid var(--lavita-tide-light);
+    margin-bottom: 1.25rem;
+}
+.base-product-thumb {
+    width: 90px;
+    height: 90px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #f7f7f7;
+    flex-shrink: 0;
+}
+.base-product-thumb-placeholder {
+    width: 90px;
+    height: 90px;
+    background: #f0f0f0;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ccc;
+    font-size: 2rem;
+    flex-shrink: 0;
+}
+.base-product-info { flex: 1; min-width: 0; }
+.base-product-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--lavita-orange);
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+.base-product-name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--lavita-blumine-dark);
+    margin-bottom: 0.4rem;
+    line-height: 1.4;
+}
+.base-product-meta { font-size: 0.82rem; color: #666; display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.base-product-price { font-size: 1.1rem; font-weight: 700; color: var(--lavita-blumine); }
+.base-product-actions { margin-top: 0.6rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* ── Section card ── */
+.profile-section {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+    border: 1px solid var(--lavita-tide-light);
+    margin-bottom: 1rem;
+}
+.profile-section h2 {
+    font-size: 1rem;
+    color: var(--lavita-blue);
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--lavita-tide-light);
+}
+
+/* ── Variants table ── */
+.variants-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+.variants-table th {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    font-weight: 600;
+    color: var(--lavita-blumine);
+    background: var(--lavita-bg-light-alt);
+    border-bottom: 2px solid var(--lavita-tide);
+    white-space: nowrap;
+}
+.variants-table td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #eee;
+    vertical-align: middle;
+}
+.variants-table tr:hover { background: var(--lavita-tide-light); }
+.variants-table a { color: var(--lavita-blue); text-decoration: none; }
+.variants-table a:hover { text-decoration: underline; }
+.size-badge {
+    display: inline-block;
+    background: var(--lavita-tide-light);
+    color: var(--lavita-blumine);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+/* ── Platform badges (coloured) ── */
+.plt-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.plt-amazon  { background: #ff9900; color: #111; }
+.plt-ebay    { background: #e53238; color: #fff; }
+.plt-google  { background: #4285f4; color: #fff; }
+.plt-otto    { background: #f00; color: #fff; }
+.plt-default { background: #6c757d; color: #fff; }
+
+/* ── Loading ── */
+.profile-loading {
+    text-align: center;
+    padding: 4rem 1rem;
+    color: #888;
+}
+.spinner {
+    display: inline-block;
+    width: 28px; height: 28px;
+    border: 3px solid var(--lavita-tide);
+    border-top-color: var(--lavita-orange);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-bottom: 0.75rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-box { background: #fff5f5; border: 1px solid #f5c6cb; border-radius: 8px; padding: 1.5rem 2rem; color: #721c24; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="app-root">
+  <!-- Loading state -->
+  <div id="pg-loading" class="profile-loading">
+    <div class="spinner"></div><br>Lade Produkt-Profil…
+  </div>
+  <!-- Error state -->
+  <div id="pg-error" class="profile-body" style="display:none">
+    <div class="error-box">
+      <strong>Fehler:</strong> <span id="pg-error-msg"></span>
+    </div>
+  </div>
+  <!-- Content (hidden until loaded) -->
+  <div id="pg-content" style="display:none">
+    <!-- Header -->
+    <div class="profile-header">
+      <div class="profile-breadcrumb">
+        <a href="/explorer/">Produkt-Explorer</a> &rsaquo;
+        <a href="/products/">Alle Produkte</a> &rsaquo;
+        Produkt-Profil
+      </div>
+      <div class="profile-title-row">
+        <div>
+          <div class="profile-title" id="pg-base-name">—</div>
+          <div style="margin-top:0.6rem" id="pg-platform-badges"></div>
+          <div style="margin-top:0.4rem">
+            <span class="pbadge pbadge-canonical" id="pg-canonical-id">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div class="profile-body">
+
+      <!-- Base product card -->
+      <div id="pg-base-product" class="base-product-card" style="display:none">
+        <div id="pg-base-thumb-wrap"></div>
+        <div class="base-product-info">
+          <div class="base-product-label">Basisprodukt (Einzeleinheit)</div>
+          <div class="base-product-name" id="pg-base-product-name">—</div>
+          <div class="base-product-meta">
+            <span id="pg-base-size"></span>
+            <span id="pg-base-platform"></span>
+            <span class="base-product-price" id="pg-base-price"></span>
+            <span id="pg-base-rating"></span>
+          </div>
+          <div class="base-product-actions" id="pg-base-actions"></div>
+        </div>
+      </div>
+
+      <!-- KPI cards -->
+      <div class="kpi-grid" id="pg-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Varianten</div>
+          <div class="kpi-value" id="pg-variant-count">—</div>
+          <div class="kpi-sub">Listings gesamt</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Plattformen</div>
+          <div class="kpi-value" id="pg-platform-count">—</div>
+          <div class="kpi-sub">Shops</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Preisspanne</div>
+          <div class="kpi-value" id="pg-price-range">—</div>
+          <div class="kpi-sub">min – max</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ø Bewertung</div>
+          <div class="kpi-value" id="pg-avg-rating">—</div>
+          <div class="kpi-sub" id="pg-total-reviews"></div>
+        </div>
+      </div>
+
+      <!-- Platform tags section -->
+      <div class="profile-section">
+        <h2>Gefunden auf Plattformen</h2>
+        <div id="pg-platforms-detail" style="display:flex;gap:0.5rem;flex-wrap:wrap"></div>
+      </div>
+
+      <!-- Variants table -->
+      <div class="profile-section">
+        <h2>Alle Varianten &amp; Listings</h2>
+        <table class="variants-table">
+          <thead>
+            <tr>
+              <th>Produktname</th>
+              <th>Größe</th>
+              <th>Plattform</th>
+              <th>Preis</th>
+              <th>Bewertung</th>
+              <th>Reviews</th>
+              <th>Rank</th>
+              <th>Umsatz (est.)</th>
+              <th>Zuletzt gesehen</th>
+              <th>Link</th>
+            </tr>
+          </thead>
+          <tbody id="pg-variants-tbody"></tbody>
+        </table>
+      </div>
+
+    </div><!-- /.profile-body -->
+  </div><!-- /#pg-content -->
+</div>
+
+<script>
+(function () {
+    const CANONICAL_ID = "{{ canonical_id }}";
+
+    function platformClass(name) {
+        const n = (name || "").toLowerCase();
+        if (n.includes("amazon")) return "plt-amazon";
+        if (n.includes("ebay"))   return "plt-ebay";
+        if (n.includes("google")) return "plt-google";
+        if (n.includes("otto"))   return "plt-otto";
+        return "plt-default";
+    }
+
+    function fmtPrice(price, currency) {
+        if (price == null) return "—";
+        return price.toFixed(2).replace(".", ",") + " " + (currency || "€");
+    }
+
+    function fmtRating(r) {
+        if (r == null) return "—";
+        return r.toFixed(1) + " ★";
+    }
+
+    function fmtDate(iso) {
+        if (!iso) return "—";
+        return iso.slice(0, 10);
+    }
+
+    function render(data) {
+        document.getElementById("pg-base-name").textContent = data.base_name || data.canonical_id;
+        document.getElementById("pg-canonical-id").textContent = data.canonical_id;
+        document.getElementById("pg-variant-count").textContent = data.variant_count;
+        document.getElementById("pg-platform-count").textContent = data.platform_count;
+
+        // ── Base product card ────────────────────────────────────────
+        const bp = data.base_product;
+        if (bp) {
+            const thumbWrap = document.getElementById("pg-base-thumb-wrap");
+            if (bp.thumbnail) {
+                thumbWrap.innerHTML = `<img src="${bp.thumbnail}" alt="" class="base-product-thumb">`;
+            } else {
+                thumbWrap.innerHTML = `<div class="base-product-thumb-placeholder">📦</div>`;
+            }
+            document.getElementById("pg-base-product-name").textContent = bp.name;
+            document.getElementById("pg-base-size").textContent = bp.size ? "Größe: " + bp.size : "";
+            const pltCls = platformClass(bp.platform_name);
+            document.getElementById("pg-base-platform").innerHTML =
+                `<span class="plt-badge ${pltCls}" style="font-size:0.72rem">${bp.platform_name}</span>`;
+            document.getElementById("pg-base-price").textContent =
+                bp.price != null ? fmtPrice(bp.price, bp.currency) : "";
+            document.getElementById("pg-base-rating").textContent =
+                bp.rating != null ? fmtRating(bp.rating) + (bp.review_count ? ` (${bp.review_count.toLocaleString("de-DE")})` : "") : "";
+            const actionsEl = document.getElementById("pg-base-actions");
+            actionsEl.innerHTML = "";
+            if (bp.url) {
+                actionsEl.innerHTML += `<a href="${bp.url}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="font-size:0.8rem;padding:4px 12px">Zum Shop ↗</a>`;
+                actionsEl.innerHTML += `<a href="/product/${bp.product_id}/" class="btn btn-sm btn-outline-secondary" style="font-size:0.8rem;padding:4px 12px">Einzelprofil</a>`;
+            }
+            document.getElementById("pg-base-product").style.display = "";
+        }
+
+        const pr = data.price_range || {};
+        if (pr.min != null && pr.max != null) {
+            const minStr = pr.min.toFixed(2).replace(".", ",");
+            const maxStr = pr.max.toFixed(2).replace(".", ",");
+            document.getElementById("pg-price-range").textContent =
+                pr.min === pr.max ? minStr + " €" : minStr + " – " + maxStr + " €";
+        } else {
+            document.getElementById("pg-price-range").textContent = "—";
+        }
+
+        document.getElementById("pg-avg-rating").textContent = fmtRating(data.avg_rating);
+        if (data.total_reviews) {
+            document.getElementById("pg-total-reviews").textContent =
+                data.total_reviews.toLocaleString("de-DE") + " Reviews gesamt";
+        }
+
+        // Platform badges in header
+        const badgesEl = document.getElementById("pg-platform-badges");
+        badgesEl.innerHTML = (data.platforms || []).map(p =>
+            `<span class="pbadge pbadge-platform">${p.name}</span>`
+        ).join("");
+
+        // Platform detail chips
+        const platDetails = document.getElementById("pg-platforms-detail");
+        platDetails.innerHTML = (data.platforms || []).map(p => {
+            const cls = platformClass(p.name);
+            return `<span class="plt-badge ${cls}" style="padding:6px 16px;font-size:0.85rem">${p.name}</span>`;
+        }).join("");
+
+        // Variants table
+        const tbody = document.getElementById("pg-variants-tbody");
+        tbody.innerHTML = (data.variants || []).map(v => {
+            const plt_cls = platformClass(v.platform_name);
+            const sizeEl = v.size
+                ? `<span class="size-badge">${v.size}</span>`
+                : `<span style="color:#ccc">—</span>`;
+            const name_link = v.url
+                ? `<a href="${v.url}" target="_blank" rel="noopener">${v.name}</a>`
+                : v.name;
+            const detail_link =
+                `<a href="/product/${v.product_id}/" style="font-size:0.8rem">Profil</a>`;
+            return `<tr>
+                <td>${name_link}</td>
+                <td>${sizeEl}</td>
+                <td><span class="plt-badge ${plt_cls}">${v.platform_name}</span></td>
+                <td>${fmtPrice(v.price, v.currency)}</td>
+                <td>${fmtRating(v.rating)}</td>
+                <td>${v.review_count != null ? v.review_count.toLocaleString("de-DE") : "—"}</td>
+                <td>${v.rank != null ? "#" + v.rank : "—"}</td>
+                <td>${v.estimated_sales_combined != null ? "~" + v.estimated_sales_combined.toLocaleString("de-DE") : "—"}</td>
+                <td>${fmtDate(v.last_seen_at)}</td>
+                <td>${v.url ? detail_link : "—"}</td>
+            </tr>`;
+        }).join("");
+
+        document.getElementById("pg-loading").style.display = "none";
+        document.getElementById("pg-content").style.display = "";
+    }
+
+    function showError(msg) {
+        document.getElementById("pg-loading").style.display = "none";
+        document.getElementById("pg-error-msg").textContent = msg;
+        document.getElementById("pg-error").style.display = "";
+    }
+
+    fetch(`/api/product-group/?canonical_id=${encodeURIComponent(CANONICAL_ID)}`)
+        .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || "Fehler")))
+        .then(data => render(data))
+        .catch(err => showError(typeof err === "string" ? err : "Unbekannter Fehler"));
+})();
+</script>
+{% endblock %}

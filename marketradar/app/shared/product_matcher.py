@@ -130,17 +130,20 @@ _PACK_RE = re.compile(
 )
 
 # Minimum base-name similarity for size-variant grouping.
-SIZE_VARIANT_NAME_MIN = 0.85
+# 0.93 ensures only genuinely identical base names match — prevents
+# "Product Eisen Formel" from matching "Product Immun Formel" (0.90).
+SIZE_VARIANT_NAME_MIN = 0.93
 
 
 def strip_quantity_from_name(name: str) -> str:
     """Remove quantity/size info from a product name to get the base identity.
 
     Examples:
-        "Vital Ultra 500ml"        → "vital ultra"
-        "Vital Ultra 2x500ml"      → "vital ultra"
-        "Vitamin D3 120 Kapseln"   → "vitamin d3"
-        "LaVita 500ml Doppelpack"  → "lavita"
+        "Vital Ultra 500ml"                         → "vital ultra"
+        "Vital Ultra 2x500ml"                       → "vital ultra"
+        "Vitamin D3 120 Kapseln"                    → "vitamin d3"
+        "LaVita 500ml Doppelpack"                   → "lavita"
+        "Zirkulin Vital (6x200ml) – 120 Tage Rei…" → "zirkulin vital"
     """
     text = name.strip()
     # Remove multiplier-quantity combos first (e.g. "2x500ml")
@@ -149,9 +152,13 @@ def strip_quantity_from_name(name: str) -> str:
     text = _QUANTITY_RE.sub("", text)
     # Remove pack descriptors
     text = _PACK_RE.sub("", text)
+    # Truncate at first em-dash / pipe / double-hyphen separator.
+    # Many marketplace names follow "Product Name – Subtitle / Tagline";
+    # the subtitle is irrelevant for identity matching.
+    text = re.split(r"\s+[–—|]\s+|\s+-\s+|\s+\|\s+", text, maxsplit=1)[0]
     # Clean up residual separators and whitespace
-    text = re.sub(r"\s*[-|,]+\s*$", "", text)
-    text = re.sub(r"^\s*[-|,]+\s*", "", text)
+    text = re.sub(r"\s*[-|,()]+\s*$", "", text)
+    text = re.sub(r"^\s*[-|,()\s]+", "", text)
     text = re.sub(r"\s+", " ", text).strip().lower()
     return text
 
@@ -177,12 +184,16 @@ def find_size_variant(product):
     since those are different products (pcs ≠ ml).
 
     Searches across ALL platforms.  Returns the first match, or None.
+
+    Brand matching strategy (in order):
+      1. Exact brand FK or seller_name match
+      2. Brand name appears in product.name (icontains)
+      3. Brandless fallback: if base_name ≥ 4 words, search without brand
+         filter but apply a higher name-similarity threshold (0.92).
     """
     from marketradar.app.models import Product
 
     brand_name = _get_brand_name(product)
-    if not brand_name:
-        return None
 
     base_name = strip_quantity_from_name(product.name)
     if not base_name:
@@ -196,16 +207,41 @@ def find_size_variant(product):
 
     from django.db.models import Q
 
-    candidates = (
-        Product.objects
-        .exclude(id=product.id)
-        .filter(
+    if brand_name:
+        filter_q = (
             Q(brand__name__iexact=brand_name)
             | Q(seller_name__iexact=brand_name)
         )
-        .exclude(canonical_id="")
-        .select_related("brand")[:200]
-    )
+        # Fallback: also search by brand name appearing in the product name.
+        # This handles cases where the brand FK is not set and seller_name
+        # doesn't exactly match (e.g. Amazon products with no Brand FK).
+        if len(brand_name) >= 3:
+            filter_q |= Q(name__icontains=brand_name)
+
+        candidates = (
+            Product.objects
+            .exclude(id=product.id)
+            .filter(filter_q)
+            .exclude(canonical_id="")
+            .select_related("brand")[:200]
+        )
+        name_threshold = SIZE_VARIANT_NAME_MIN
+    else:
+        # No brand known – only proceed if base_name is specific enough.
+        # ≥ 4 words → threshold 0.95 (e.g. "rotbäckchen vital eisen plus")
+        # ≥ 2 words → threshold 0.98 (near-exact, e.g. "vital ultra")
+        #   The unit-group check below still guards against cross-type matches.
+        word_count = len(base_name.split())
+        if word_count < 2:
+            return None
+        candidates = (
+            Product.objects
+            .exclude(id=product.id)
+            .exclude(canonical_id="")
+            .select_related("brand")[:500]
+        )
+        # Use higher threshold when there is no brand to anchor the match.
+        name_threshold = 0.95 if word_count >= 4 else 0.98
 
     for candidate in candidates:
         # Must have the same product form (unit group)
@@ -217,7 +253,7 @@ def find_size_variant(product):
         if not candidate_base:
             continue
         ratio = SequenceMatcher(None, base_name, candidate_base).ratio()
-        if ratio >= SIZE_VARIANT_NAME_MIN:
+        if ratio >= name_threshold:
             return candidate
 
     return None
