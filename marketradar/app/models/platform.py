@@ -11,6 +11,14 @@ class Platform(models.Model):
     scraper_key = models.CharField(max_length=100, blank=True, default="")
     description = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
+    needs_js_render = models.BooleanField(
+        default=False,
+        help_text=(
+            "Enable for JavaScript-heavy SPAs (e.g. dm.de). "
+            "Adds Firecrawl browser actions (wait + scroll) so async product "
+            "data loads before extraction. Uses ~5× more Firecrawl credits."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

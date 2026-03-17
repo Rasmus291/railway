@@ -384,7 +384,7 @@
             $badges.innerHTML = `
                 <span class="pbadge ${platformBadgeClass(platformName)}">${platformName}</span>
                 ${brandName ? `<span class="pbadge pbadge-brand">${brandName}</span>` : ''}
-                ${p.canonical_id ? `<span class="pbadge pbadge-canonical">${p.canonical_id}</span>` : ''}
+                ${p.canonical_id ? `<a class="pbadge pbadge-canonical" href="/product/group/${p.canonical_id}/" title="Gruppen-Profil anzeigen" style="text-decoration:none;cursor:pointer;">${p.canonical_id} ↗</a>` : ''}
             `;
 
             if (p.url) {

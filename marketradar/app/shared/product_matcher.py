@@ -196,13 +196,20 @@ def find_size_variant(product):
 
     from django.db.models import Q
 
+    filter_q = (
+        Q(brand__name__iexact=brand_name)
+        | Q(seller_name__iexact=brand_name)
+    )
+    # Fallback: also search by brand name appearing in the product name.
+    # This handles cases where the brand FK is not set and seller_name
+    # doesn't exactly match (e.g. Amazon products with no Brand FK).
+    if len(brand_name) >= 3:
+        filter_q |= Q(name__icontains=brand_name)
+
     candidates = (
         Product.objects
         .exclude(id=product.id)
-        .filter(
-            Q(brand__name__iexact=brand_name)
-            | Q(seller_name__iexact=brand_name)
-        )
+        .filter(filter_q)
         .exclude(canonical_id="")
         .select_related("brand")[:200]
     )
