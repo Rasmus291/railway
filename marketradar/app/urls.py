@@ -18,6 +18,7 @@ from .views import (
     add_website,
     keyword_rank_history,
     product_group_profile,
+    product_groups_list,
 )
 
 router = DefaultRouter()
@@ -40,4 +41,5 @@ urlpatterns = [
     path("add-website/", add_website, name="add-website"),
     path("keyword-rank-history/", keyword_rank_history, name="keyword-rank-history"),
     path("product-group/", product_group_profile, name="product-group-profile"),
+    path("product-groups/", product_groups_list, name="product-groups-list"),
 ]

@@ -69,6 +69,58 @@
 .kpi-value { font-size: 1.3rem; font-weight: 700; color: var(--lavita-blumine-dark); }
 .kpi-sub { font-size: 0.72rem; color: #aaa; margin-top: 0.2rem; }
 
+/* ── Base product card ── */
+.base-product-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+    background: #fff;
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    border: 1px solid var(--lavita-tide-light);
+    margin-bottom: 1.25rem;
+}
+.base-product-thumb {
+    width: 90px;
+    height: 90px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #f7f7f7;
+    flex-shrink: 0;
+}
+.base-product-thumb-placeholder {
+    width: 90px;
+    height: 90px;
+    background: #f0f0f0;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ccc;
+    font-size: 2rem;
+    flex-shrink: 0;
+}
+.base-product-info { flex: 1; min-width: 0; }
+.base-product-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--lavita-orange);
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+.base-product-name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--lavita-blumine-dark);
+    margin-bottom: 0.4rem;
+    line-height: 1.4;
+}
+.base-product-meta { font-size: 0.82rem; color: #666; display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.base-product-price { font-size: 1.1rem; font-weight: 700; color: var(--lavita-blumine); }
+.base-product-actions { margin-top: 0.6rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
 /* ── Section card ── */
 .profile-section {
     background: #fff;
@@ -189,6 +241,22 @@
     <!-- Body -->
     <div class="profile-body">
 
+      <!-- Base product card -->
+      <div id="pg-base-product" class="base-product-card" style="display:none">
+        <div id="pg-base-thumb-wrap"></div>
+        <div class="base-product-info">
+          <div class="base-product-label">Basisprodukt (Einzeleinheit)</div>
+          <div class="base-product-name" id="pg-base-product-name">—</div>
+          <div class="base-product-meta">
+            <span id="pg-base-size"></span>
+            <span id="pg-base-platform"></span>
+            <span class="base-product-price" id="pg-base-price"></span>
+            <span id="pg-base-rating"></span>
+          </div>
+          <div class="base-product-actions" id="pg-base-actions"></div>
+        </div>
+      </div>
+
       <!-- KPI cards -->
       <div class="kpi-grid" id="pg-kpi-grid">
         <div class="kpi-card">
@@ -278,6 +346,33 @@
         document.getElementById("pg-canonical-id").textContent = data.canonical_id;
         document.getElementById("pg-variant-count").textContent = data.variant_count;
         document.getElementById("pg-platform-count").textContent = data.platform_count;
+
+        // ── Base product card ────────────────────────────────────────
+        const bp = data.base_product;
+        if (bp) {
+            const thumbWrap = document.getElementById("pg-base-thumb-wrap");
+            if (bp.thumbnail) {
+                thumbWrap.innerHTML = `<img src="${bp.thumbnail}" alt="" class="base-product-thumb">`;
+            } else {
+                thumbWrap.innerHTML = `<div class="base-product-thumb-placeholder">📦</div>`;
+            }
+            document.getElementById("pg-base-product-name").textContent = bp.name;
+            document.getElementById("pg-base-size").textContent = bp.size ? "Größe: " + bp.size : "";
+            const pltCls = platformClass(bp.platform_name);
+            document.getElementById("pg-base-platform").innerHTML =
+                `<span class="plt-badge ${pltCls}" style="font-size:0.72rem">${bp.platform_name}</span>`;
+            document.getElementById("pg-base-price").textContent =
+                bp.price != null ? fmtPrice(bp.price, bp.currency) : "";
+            document.getElementById("pg-base-rating").textContent =
+                bp.rating != null ? fmtRating(bp.rating) + (bp.review_count ? ` (${bp.review_count.toLocaleString("de-DE")})` : "") : "";
+            const actionsEl = document.getElementById("pg-base-actions");
+            actionsEl.innerHTML = "";
+            if (bp.url) {
+                actionsEl.innerHTML += `<a href="${bp.url}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="font-size:0.8rem;padding:4px 12px">Zum Shop ↗</a>`;
+                actionsEl.innerHTML += `<a href="/product/${bp.product_id}/" class="btn btn-sm btn-outline-secondary" style="font-size:0.8rem;padding:4px 12px">Einzelprofil</a>`;
+            }
+            document.getElementById("pg-base-product").style.display = "";
+        }
 
         const pr = data.price_range || {};
         if (pr.min != null && pr.max != null) {

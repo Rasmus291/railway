@@ -11,6 +11,7 @@ from .api import (
     add_website,
     keyword_rank_history,
     product_group_profile,
+    product_groups_list,
 )
 from .pages import (
     dashboard,
@@ -43,6 +44,7 @@ __all__ = [
     "add_website",
     "keyword_rank_history",
     "product_group_profile",
+    "product_groups_list",
     "dashboard",
     "platforms",
     "products",

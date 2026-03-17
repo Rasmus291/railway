@@ -453,34 +453,15 @@
                 <option value="">Alle Plattformen</option>
             </select>
         </div>
-        <div class="filter-chip" id="chip-brand">
-            <select id="filterBrand">
-                <option value="">Alle Marken</option>
-            </select>
-        </div>
-        <div class="filter-chip" id="chip-category">
-            <select id="filterCategory">
-                <option value="">Alle Kategorien</option>
-            </select>
-        </div>
         <div class="filter-chip" id="chip-sort">
             <select id="filterSort">
                 <option value="-last_seen_at">Neueste zuerst</option>
-                <option value="price">Preis ↑</option>
-                <option value="-price">Preis ↓</option>
-                <option value="-rating">Bestes Rating</option>
-                <option value="-review_count">Meiste Reviews</option>
-                <option value="-estimated_sales_combined">Meiste Verkäufe</option>
-            </select>
-        </div>
-        <div class="filter-chip" id="chip-relevance">
-            <select id="filterRelevance">
-                <option value="">Keine Relevanzfilter</option>
-                <option value="-1">Sehr locker</option>
-                <option value="0">Locker</option>
-                <option value="1" selected>Normal</option>
-                <option value="3">Streng</option>
-                <option value="4">Sehr streng</option>
+                <option value="base_name">Name A–Z</option>
+                <option value="-base_name">Name Z–A</option>
+                <option value="price_min">Preis ↑</option>
+                <option value="-price_min">Preis ↓</option>
+                <option value="-avg_rating">Bestes Rating</option>
+                <option value="-variant_count">Meiste Varianten</option>
             </select>
         </div>
     </div>
@@ -488,10 +469,8 @@
 
 <!-- ═══════ Stats bar ═══════ -->
 <div class="explorer-stats">
-    <span><strong id="statTotal">—</strong> Produkte</span>
+    <span><strong id="statTotal">—</strong> Produktgruppen</span>
     <span><strong id="statPlatforms">—</strong> Plattformen</span>
-    <span><strong id="statBrands">—</strong> Marken</span>
-    <span>Ø Preis: <strong id="statAvgPrice">—</strong></span>
 </div>
 
 <!-- ═══════ Results body ═══════ -->
@@ -535,7 +514,7 @@
 <script>
 (function() {
     // ── Config ──
-    const API_BASE   = '/api/products/';
+    const API_BASE   = '/api/product-groups/';
     const PAGE_SIZE  = 25;
     let currentPage  = 1;
     let totalCount   = 0;
@@ -551,16 +530,11 @@
     const $viewMode   = document.getElementById('viewMode');
 
     const $platform   = document.getElementById('filterPlatform');
-    const $brand      = document.getElementById('filterBrand');
-    const $category   = document.getElementById('filterCategory');
     const $sort       = document.getElementById('filterSort');
-    const $relevance  = document.getElementById('filterRelevance');
 
     // ── Stats ──
     const $statTotal     = document.getElementById('statTotal');
     const $statPlatforms = document.getElementById('statPlatforms');
-    const $statBrands    = document.getElementById('statBrands');
-    const $statAvgPrice  = document.getElementById('statAvgPrice');
 
     // ── Helpers ──
     function platformBadge(name) {
@@ -588,99 +562,94 @@
         return str.length > max ? str.substring(0, max) + '…' : str;
     }
 
-    // ── Build one result card (list view) ──
-    function renderCard(p) {
-        const platformName = p.platform_name || p.platform_detail?.name || '';
-        const brandName    = p.brand_name || p.brand_detail?.name || '';
-        const url          = p.url || '';
-        const displayUrl   = url ? url.replace(/^https?:\/\//, '').split('/').slice(0, 2).join('/') : platformName;
-        const thumb        = (p.extra_data && p.extra_data.thumbnail) || '';
-
-        let salesHtml = '';
-        const sales = p.estimated_sales_combined || p.estimated_sales || p.min_sales || p.exact_sales;
-        if (sales) {
-            salesHtml = `<span class="sales-badge">~${sales.toLocaleString('de-DE')}/Mo</span>`;
-        }
-
+    // ── Build one result card (list view) — group edition ──
+    function renderCard(g) {
+        const thumb = g.thumbnail || '';
         const thumbHtml = thumb
             ? `<img class="list-thumb" src="${thumb}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'list-thumb-placeholder\\'>\uD83D\uDCE6</div>'">`
             : `<div class="list-thumb-placeholder">\uD83D\uDCE6</div>`;
+        const platBadges = (g.platforms || []).map(n => platformBadge(n)).join(' ');
+        const priceStr = g.price_min != null
+            ? (g.price_min === g.price_max
+                ? formatPrice(g.price_min)
+                : formatPrice(g.price_min) + ' – ' + formatPrice(g.price_max))
+            : '—';
 
         return `
-        <a class="product-result" href="/product/${p.id}/" style="text-decoration:none;color:inherit;">
+        <a class="product-result" href="/product/group/${g.canonical_id}/" style="text-decoration:none;color:inherit;">
             ${thumbHtml}
             <div class="product-result-main">
-                <div class="product-result-url">
-                    ${platformBadge(platformName)}
-                    ${displayUrl}
-                </div>
-                <div class="product-result-title">${truncate(p.name, 100)}</div>
+                <div class="product-result-url">${platBadges}</div>
+                <div class="product-result-title">${truncate(g.base_name, 100)}</div>
                 <div class="product-result-meta">
-                    ${brandName ? `<strong>${brandName}</strong><span class="sep">·</span>` : ''}
-                    <span class="price-tag">${formatPrice(p.price)}</span>
+                    <span class="price-tag">${priceStr}</span>
                     <span class="sep">·</span>
-                    ${starsHtml(p.rating)} <span class="stars-count">(${(p.review_count || 0).toLocaleString('de-DE')})</span>
-                    ${salesHtml ? `<span class="sep">·</span>${salesHtml}` : ''}
+                    ${g.avg_rating != null ? starsHtml(g.avg_rating) + ' <span class="stars-count">(' + (g.total_reviews || 0).toLocaleString('de-DE') + ')</span>' : '—'}
                 </div>
             </div>
             <div class="product-result-stats">
-                ${p.rank ? `<div class="stat-mini">#${p.rank}</div>` : ''}
-                ${p.canonical_id ? `<a class="stat-mini" href="/product/group/${p.canonical_id}/" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;" title="Zum Gruppen-Profil">${p.canonical_id}</a>` : ''}
+                <div class="stat-mini">${g.variant_count} Var.</div>
+                <div class="stat-mini">${g.canonical_id}</div>
             </div>
         </a>`;
     }
 
-    // ── Build one tile card ──
-    function renderTile(p) {
-        const platformName = p.platform_name || p.platform_detail?.name || '';
-        const brandName    = p.brand_name || p.brand_detail?.name || '';
-        const sales = p.estimated_sales_combined || p.estimated_sales || p.min_sales || p.exact_sales;
-        const thumb = (p.extra_data && p.extra_data.thumbnail) || '';
-
-        const badgeKey = (platformName || '').toLowerCase();
-        let badgeClass = 'badge-other';
-        if (badgeKey.includes('amazon')) badgeClass = 'badge-amazon';
-        else if (badgeKey.includes('google')) badgeClass = 'badge-google';
-        else if (badgeKey.includes('ebay')) badgeClass = 'badge-ebay';
-
+    // ── Build one tile card — group edition ──
+    function renderTile(g) {
+        const thumb = g.thumbnail || '';
         const thumbHtml = thumb
             ? `<img class="tile-thumb" src="${thumb}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'tile-thumb-placeholder\\'>📦</div>'">`
             : `<div class="tile-thumb-placeholder">📦</div>`;
 
+        const priceStr = g.price_min != null
+            ? (g.price_min === g.price_max
+                ? formatPrice(g.price_min)
+                : formatPrice(g.price_min) + ' – ' + formatPrice(g.price_max))
+            : '—';
+
+        const platBadges = (g.platforms || []).slice(0, 3).map(n => {
+            const key = n.toLowerCase();
+            let cls = 'badge-other';
+            if (key.includes('amazon')) cls = 'badge-amazon';
+            else if (key.includes('google')) cls = 'badge-google';
+            else if (key.includes('ebay')) cls = 'badge-ebay';
+            return `<span class="tile-platform ${cls}">${n}</span>`;
+        }).join(' ');
+
         return `
-        <a class="product-tile" href="/product/${p.id}/">
+        <a class="product-tile" href="/product/group/${g.canonical_id}/">
             <div class="tile-header">
-                <span class="tile-platform ${badgeClass}">${platformName || '?'}</span>
-                ${p.rank ? `<span style="font-size:0.6rem;color:#888;font-weight:600;">#${p.rank}</span>` : ''}
+                ${platBadges || '<span></span>'}
+                <span style="font-size:0.6rem;color:#888;font-weight:600;">${g.variant_count} Var.</span>
             </div>
             <div class="tile-thumb-row">
                 ${thumbHtml}
                 <div style="flex:1;min-width:0;">
-                    <div class="tile-name">${truncate(p.name, 65)}</div>
-                    ${brandName ? `<div class="tile-brand">${brandName}</div>` : ''}
+                    <div class="tile-name">${truncate(g.base_name, 65)}</div>
+                    <div class="tile-brand">${g.canonical_id}</div>
                 </div>
             </div>
             <div class="tile-stats">
                 <div>
                     <div class="tile-stat-label">Preis</div>
-                    <div class="tile-stat-value">${formatPrice(p.price)}</div>
+                    <div class="tile-stat-value">${priceStr}</div>
                 </div>
                 <div>
                     <div class="tile-stat-label">Rating</div>
-                    <div class="tile-stat-value">${p.rating != null ? starsHtml(p.rating) : '—'}</div>
+                    <div class="tile-stat-value">${g.avg_rating != null ? starsHtml(g.avg_rating) : '—'}</div>
                 </div>
                 <div>
                     <div class="tile-stat-label">Reviews</div>
-                    <div class="tile-stat-value">${(p.review_count || 0).toLocaleString('de-DE')}</div>
+                    <div class="tile-stat-value">${((g.total_reviews) || 0).toLocaleString('de-DE')}</div>
                 </div>
                 <div>
-                    <div class="tile-stat-label">Verkäufe</div>
-                    <div class="tile-stat-value">${sales ? '~' + sales.toLocaleString('de-DE') : '—'}</div>
+                    <div class="tile-stat-label">Plattformen</div>
+                    <div class="tile-stat-value">${g.platform_count}</div>
                 </div>
             </div>
             <div class="tile-footer">
-                ${p.canonical_id ? `<a href="/product/group/${p.canonical_id}/" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;" title="Zum Gruppen-Profil">${p.canonical_id}</a>` : '<span></span>'}
-                ${p.seller_name ? `<span>${truncate(p.seller_name, 18)}</span>` : ''}
+                <span style="color:var(--lavita-blue);font-weight:600;">${g.canonical_id}</span>
+                <span>${g.platform_count} Plattform${g.platform_count !== 1 ? 'en' : ''}</span>
             </div>
         </a>`;
     }
@@ -703,10 +672,8 @@
         const search = $search.value.trim();
         if (search)             params.set('search', search);
         if ($platform.value)    params.set('platform', $platform.value);
-        if ($brand.value)       params.set('brand', $brand.value);
-        if ($category.value)    params.set('category', $category.value);
         if ($sort.value)        params.set('ordering', $sort.value);
-        if ($relevance.value)   params.set('relevance_min', $relevance.value);
+        // Note: brand, category, relevance filters not used in groups API
 
         try {
             const resp = await fetch(`${API_BASE}?${params}`);
@@ -777,40 +744,10 @@
             });
             $statPlatforms.textContent = platforms.length;
 
-            // Brands + categories from product data (first 1000)
-            const prResp = await fetch('/api/products/?page_size=1000&ordering=-last_seen_at');
-            const prData = await prResp.json();
-            const products = prData.results || prData || [];
-            $statTotal.textContent = (prData.count ?? products.length).toLocaleString('de-DE');
-
-            const brands = new Set();
-            const cats   = new Set();
-            let priceSum = 0, priceCount = 0;
-            products.forEach(p => {
-                if (p.brand_name)  brands.add(p.brand_name);
-                if (p.brand_detail?.name)  brands.add(p.brand_detail.name);
-                if (p.category)    cats.add(p.category);
-                if (p.price) { priceSum += parseFloat(p.price); priceCount++; }
-            });
-
-            [...brands].sort().forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b;
-                opt.textContent = b;
-                $brand.appendChild(opt);
-            });
-            $statBrands.textContent = brands.size;
-
-            [...cats].sort().forEach(c => {
-                const opt = document.createElement('option');
-                opt.value = c;
-                opt.textContent = c;
-                $category.appendChild(opt);
-            });
-
-            if (priceCount > 0) {
-                $statAvgPrice.textContent = (priceSum / priceCount).toLocaleString('de-DE', { style:'currency', currency:'EUR' });
-            }
+            // Load group count for stats bar
+            const grResp = await fetch('/api/product-groups/?page_size=1');
+            const grData = await grResp.json();
+            $statTotal.textContent = (grData.count ?? 0).toLocaleString('de-DE');
         } catch (e) {
             console.warn('Filter-Optionen konnten nicht geladen werden:', e);
         }
@@ -821,7 +758,7 @@
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => loadProducts(1), 350);
     });
-    [$platform, $brand, $category, $sort, $relevance].forEach(el => {
+    [$platform, $sort].forEach(el => {
         el.addEventListener('change', () => loadProducts(1));
     });
 
