@@ -27,6 +27,7 @@ from marketradar.app.views import (
     kpi_snapshots,
     product_explorer,
     product_detail,
+    product_group,
     debug_panel_page,  # DEBUG-PANEL — remove before production
     debug_panel_api,   # DEBUG-PANEL — remove before production
 )
@@ -45,6 +46,7 @@ urlpatterns = [
     path('kpi-snapshots/', kpi_snapshots, name='page-kpi-snapshots'),
     path('explorer/', product_explorer, name='page-explorer'),
     path('product/<int:product_id>/', product_detail, name='page-product-detail'),
+    path('product/group/<str:canonical_id>/', product_group, name='page-product-group'),
     path('debug/', debug_panel_page, name='page-debug-panel'),        # DEBUG-PANEL — remove before production
     path('api/debug-panel/', debug_panel_api, name='debug-panel-api'), # DEBUG-PANEL — remove before production
 ]

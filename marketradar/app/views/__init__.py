@@ -9,6 +9,7 @@ from .api import (
     quick_scrape,
     add_website,
     keyword_rank_history,
+    product_group_profile,
 )
 from .pages import (
     dashboard,
@@ -20,6 +21,7 @@ from .pages import (
     kpi_snapshots,
     product_explorer,
     product_detail,
+    product_group,
 )
 from .debug_panel import debug_panel_page, debug_panel_api  # DEBUG-PANEL — remove before production
 
@@ -38,6 +40,7 @@ __all__ = [
     "quick_scrape",
     "add_website",
     "keyword_rank_history",
+    "product_group_profile",
     "dashboard",
     "platforms",
     "products",
@@ -46,6 +49,7 @@ __all__ = [
     "kpi_snapshots",
     "product_explorer",
     "product_detail",
+    "product_group",
     "debug_panel_page",  # DEBUG-PANEL — remove before production
     "debug_panel_api",   # DEBUG-PANEL — remove before production
 ]

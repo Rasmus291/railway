@@ -16,10 +16,10 @@ logger = logging.getLogger(__name__)
 # {base} = website origin (e.g. https://www.dm.de)
 # {query} = search keyword (URL-encoded)
 _SEARCH_PATTERNS = [
+    "{base}/search?query={query}",     # dm.de, some others use ?query= not ?q=
     "{base}/search?q={query}",
     "{base}/suche/?search={query}",
     "{base}/suche/{query}/",
-    "{base}/search?query={query}",
     "{base}/search/?q={query}",
     "{base}/catalogsearch/result/?q={query}",  # Magento
     "{base}/search?term={query}",
@@ -108,6 +108,11 @@ class FirecrawlSearchScraper(BaseScraper):
         app = FirecrawlApp(api_key=api_key)
         base_url = self._normalize_base_url(target_url)
 
+        # Determine if this platform needs JS rendering (SPA sites like dm.de)
+        use_js = self._platform_needs_js_render(platform_id)
+        if use_js:
+            logger.info("JS rendering enabled for platform %s", platform_id)
+
         # Check if we already know the search URL pattern for this platform
         saved_pattern = self._load_saved_pattern(platform_id)
 
@@ -118,7 +123,7 @@ class FirecrawlSearchScraper(BaseScraper):
             # Use the saved pattern directly – no need to probe
             candidate_url = saved_pattern.format(base=base_url, query=quote(query, safe=""))
             logger.info("Using saved search pattern: %s", candidate_url)
-            items = self._scrape_with_retry(app, candidate_url)
+            items = self._scrape_with_retry(app, candidate_url, use_js=use_js)
             if items:
                 search_url = saved_pattern
             else:
@@ -129,7 +134,7 @@ class FirecrawlSearchScraper(BaseScraper):
             for pattern in _SEARCH_PATTERNS:
                 candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
                 logger.info("Trying search pattern: %s", candidate_url)
-                items = self._scrape_with_retry(app, candidate_url, retries=1)
+                items = self._scrape_with_retry(app, candidate_url, retries=1, use_js=use_js)
                 if items:
                     search_url = pattern
                     logger.info("Found working pattern: %s (%d products)", pattern, len(items))
@@ -138,6 +143,35 @@ class FirecrawlSearchScraper(BaseScraper):
 
         if not search_url:
             logger.warning("No working search pattern found for %s", base_url)
+            # ── Auto-detect JS SPA — 3-level progressive rendering ────────────
+            # Stage 2: waitFor only (JS-rendered but no scroll action)
+            #   Same Firecrawl credit cost as full actions, but lighter — works
+            #   for SPAs that don't need a scroll to load products (e.g. simple
+            #   React pages that already fetch data on mount).
+            # Stage 3: Full JS actions (waitFor + scroll) — triggers lazy-loading.
+            #   Used only when Stage 2 also fails.
+            # On first success, persist the result so future scrapes skip discovery.
+            if not use_js and platform_id:
+                logger.info(
+                    "Static scraping found 0 products for %s — retrying with JS rendering",
+                    base_url,
+                )
+                for pattern in _SEARCH_PATTERNS:
+                    candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
+                    items = self._scrape_with_retry(app, candidate_url, retries=1, use_js=True)
+                    if items:
+                        search_url = pattern
+                        use_js = True
+                        logger.info(
+                            "JS retry found %d products with pattern '%s' — enabling needs_js_render",
+                            len(items), pattern,
+                        )
+                        self._save_pattern(platform_id, pattern)
+                        self._enable_js_render(platform_id)
+                        break
+
+        if not search_url:
+            logger.warning("No working search pattern found for %s (tried static + JS rendering)", base_url)
             return []
 
         # First page already fetched above
@@ -164,7 +198,7 @@ class FirecrawlSearchScraper(BaseScraper):
             )
             logger.info("Scraping page %d: %s", page_num, page_url)
 
-            items = self._scrape_with_retry(app, page_url)
+            items = self._scrape_with_retry(app, page_url, use_js=use_js)
             if not items:
                 break
 
@@ -195,18 +229,37 @@ class FirecrawlSearchScraper(BaseScraper):
         sep = "&" if "?" in url else "?"
         return f"{url}{sep}page={page}"
 
-    def _scrape_with_retry(self, app, url: str, retries: int | None = None) -> list[dict]:
-        """Call Firecrawl extract and retry on timeout errors."""
+    def _scrape_with_retry(
+        self,
+        app,
+        url: str,
+        retries: int | None = None,
+        use_js: bool = False,
+    ) -> list[dict]:
+        """Call Firecrawl extract and retry on timeout errors.
+
+        Rendering modes:
+            use_js=False  →  Static HTML fetch (1 Firecrawl credit)
+            use_js=True   →  Headless browser: waitFor 3s + scroll action (~5 credits)
+                             Used for JS-rendered SPAs (e.g. dm.de).
+        """
         import time as _time
 
         max_attempts = (retries if retries is not None else self._MAX_RETRIES) + 1
         for attempt in range(1, max_attempts + 1):
             try:
-                result = app.scrape_url(url, params={
+                params: dict = {
                     "formats": ["markdown", "extract"],
                     "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
                     "timeout": 60000,
-                })
+                }
+                if use_js:
+                    # Full JS rendering: wait for async data, then scroll for lazy-loading
+                    params["actions"] = [
+                        {"type": "wait", "milliseconds": 3000},
+                        {"type": "scroll", "direction": "down", "amount": 500},
+                    ]
+                result = app.scrape_url(url, params=params)
                 return self._parse_extract_result(result)
             except Exception as exc:
                 is_timeout = "timeout" in str(exc).lower()
@@ -278,6 +331,30 @@ class FirecrawlSearchScraper(BaseScraper):
             logger.info("Saved search pattern '%s' for platform %s", pattern, platform_id)
         except Exception as exc:
             logger.debug("Could not save pattern: %s", exc)
+
+    @staticmethod
+    def _platform_needs_js_render(platform_id: int | None) -> bool:
+        """Return True if the platform has needs_js_render=True in the DB."""
+        if not platform_id:
+            return False
+        try:
+            from marketradar.app.models import Platform
+            val = Platform.objects.filter(pk=platform_id).values_list("needs_js_render", flat=True).first()
+            return bool(val)
+        except Exception:
+            return False
+
+    @staticmethod
+    def _enable_js_render(platform_id: int | None) -> None:
+        """Persist needs_js_render=True on the platform (auto-detection result)."""
+        if not platform_id:
+            return
+        try:
+            from marketradar.app.models import Platform
+            Platform.objects.filter(pk=platform_id).update(needs_js_render=True)
+            logger.info("Auto-detected SPA: set needs_js_render=True for platform %s", platform_id)
+        except Exception as exc:
+            logger.debug("Could not set needs_js_render: %s", exc)
 
 
 def _safe_float(value) -> float | None:

@@ -774,3 +774,128 @@ def keyword_rank_history(request):
     ]
 
     return Response(data)
+
+
+# ------------------------------------------------------------------
+# product_group_profile  (canonical_id-centric product profile)
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def product_group_profile(request):
+    """Return a unified product profile for all listings sharing one canonical_id.
+
+    GET /api/product-group/?canonical_id=P000001
+
+    Instead of viewing one platform page, this aggregates ALL products
+    (across ALL platforms) that have been matched to the same physical
+    product.  Size variants (e.g. 200ml / 3x200ml / 6x200ml) are shown
+    as individual variant entries under one shared profile.
+
+    Response:
+        canonical_id     — the shared product identity key
+        base_name        — product name without quantity/size info
+        platforms        — list of {id, name} tags  (which shops carry it)
+        platform_count   — number of distinct platforms
+        variant_count    — number of individual product listings
+        variants         — array of per-listing details
+        price_range      — {min, max} across all variants
+        avg_rating       — average rating across all variants
+        total_reviews    — sum of review_count across all variants
+    """
+    from marketradar.app.shared.product_matcher import (
+        strip_quantity_from_name,
+        extract_quantity,
+        _QUANTITY_RE,
+        _MULTI_QUANTITY_RE,
+    )
+
+    canonical_id = request.query_params.get("canonical_id", "").strip()
+    if not canonical_id:
+        return Response(
+            {"error": "canonical_id is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    products_qs = (
+        Product.objects
+        .filter(canonical_id=canonical_id)
+        .select_related("platform", "brand")
+        .order_by("platform__name", "name")
+    )
+
+    if not products_qs.exists():
+        return Response(
+            {"error": f"No products found for canonical_id '{canonical_id}'."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # ── Platform tags ────────────────────────────────────────────────
+    platforms_seen: dict = {}
+    for p in products_qs:
+        if p.platform_id not in platforms_seen:
+            platforms_seen[p.platform_id] = {
+                "id": p.platform_id,
+                "name": p.platform.name,
+                "scraper_key": p.platform.scraper_key,
+            }
+
+    # ── Base name (first product, quantity stripped) ─────────────────
+    first = products_qs.first()
+    raw_base = strip_quantity_from_name(first.name)
+    base_name = raw_base.title() if raw_base else first.name
+
+    # ── Variants ────────────────────────────────────────────────────
+    variants = []
+    for p in products_qs:
+        # Extract human-readable size label from product name
+        multi_m = _MULTI_QUANTITY_RE.search(p.name)
+        single_m = _QUANTITY_RE.search(p.name)
+        if multi_m:
+            size_label = multi_m.group(0).strip()
+        elif single_m:
+            size_label = single_m.group(0).strip()
+        else:
+            size_label = None
+
+        variants.append({
+            "product_id": p.id,
+            "external_id": p.external_id,
+            "name": p.name,
+            "platform_id": p.platform_id,
+            "platform_name": p.platform.name,
+            "brand_name": p.brand.name if p.brand else "",
+            "seller_name": p.seller_name,
+            "size": size_label,
+            "price": float(p.price) if p.price is not None else None,
+            "currency": p.currency,
+            "rating": float(p.rating) if p.rating is not None else None,
+            "review_count": p.review_count,
+            "rank": p.rank,
+            "rank_category": p.rank_category,
+            "exact_sales": p.exact_sales,
+            "min_sales": p.min_sales,
+            "estimated_sales_combined": p.estimated_sales_combined,
+            "url": p.url,
+            "first_seen_at": p.first_seen_at,
+            "last_seen_at": p.last_seen_at,
+        })
+
+    # ── Aggregate stats ──────────────────────────────────────────────
+    prices = [v["price"] for v in variants if v["price"] is not None]
+    ratings = [v["rating"] for v in variants if v["rating"] is not None]
+    review_counts = [v["review_count"] for v in variants if v["review_count"] is not None]
+
+    return Response({
+        "canonical_id": canonical_id,
+        "base_name": base_name,
+        "platforms": list(platforms_seen.values()),
+        "platform_count": len(platforms_seen),
+        "variant_count": len(variants),
+        "variants": variants,
+        "price_range": {
+            "min": min(prices) if prices else None,
+            "max": max(prices) if prices else None,
+        },
+        "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+        "total_reviews": sum(review_counts) if review_counts else None,
+    })

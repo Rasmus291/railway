@@ -625,7 +625,7 @@
             </div>
             <div class="product-result-stats">
                 ${p.rank ? `<div class="stat-mini">#${p.rank}</div>` : ''}
-                <div class="stat-mini">${p.canonical_id || ''}</div>
+                ${p.canonical_id ? `<a class="stat-mini" href="/product/group/${p.canonical_id}/" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;" title="Zum Gruppen-Profil">${p.canonical_id}</a>` : ''}
             </div>
         </a>`;
     }
@@ -679,7 +679,7 @@
                 </div>
             </div>
             <div class="tile-footer">
-                <span>${p.canonical_id || ''}</span>
+                ${p.canonical_id ? `<a href="/product/group/${p.canonical_id}/" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;" title="Zum Gruppen-Profil">${p.canonical_id}</a>` : '<span></span>'}
                 ${p.seller_name ? `<span>${truncate(p.seller_name, 18)}</span>` : ''}
             </div>
         </a>`;

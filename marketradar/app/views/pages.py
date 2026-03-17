@@ -61,3 +61,8 @@ def product_explorer(request):
 
 def product_detail(request, product_id):
     return render(request, "app/product_detail.html", {"active_page": "explorer", "product_id": product_id})
+
+
+def product_group(request, canonical_id):
+    """Product group profile page: all listings sharing one canonical_id."""
+    return render(request, "app/product_group.html", {"active_page": "explorer", "canonical_id": canonical_id})
