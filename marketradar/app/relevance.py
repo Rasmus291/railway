@@ -132,6 +132,18 @@ _NON_LIQUID_PATTERN = re.compile(
 
 _SEHR_STRENG_CAP = 3  # max score for non-liquid products
 
+# ── Generic formulation terms — cap at STRENG threshold ─────────────
+# "Komplex/Complex" products are often broad blends and should not
+# be classified as direct LaVita competitors (Sehr streng).
+
+_GENERIC_BLEND_FORMS: list[str] = [
+    "stück", "stueck",
+]
+
+_GENERIC_BLEND_PATTERN = re.compile(
+    "|".join(re.escape(kw) for kw in _GENERIC_BLEND_FORMS), re.IGNORECASE,
+)
+
 # ── Non-product types — cap at SEHR_LOCKER level ────────────────────
 # Books, accessories, etc. are never relevant competitors.
 
@@ -179,6 +191,10 @@ def score_product(name: str, category: str = "") -> int:
 
     # Cap non-liquid forms: they pass Normal/Streng but not Sehr streng
     if _NON_LIQUID_PATTERN.search(text):
+        score = min(score, _SEHR_STRENG_CAP)
+
+    # Cap generic blend terms (Komplex/Complex): at most Streng
+    if _GENERIC_BLEND_PATTERN.search(text):
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap non-product types (books etc.): at most Sehr locker

@@ -59,21 +59,10 @@ PRODUCT_FILTER_KEYWORDS: list[str] = [
 # Produkte die eines dieser Wörter enthalten, werden IMMER entfernt,
 # auch wenn sie einen positiven Keyword-Match haben.
 BLOCKLIST_KEYWORDS: list[str] = [
-    # Fitness / Sport
-    "Bodylab",
-    "Best Body",
-    "NUTRIFY",
-    "Fitness",
-    "Sportgetränk",
-    "Low Carb",
-    "L-Carnitin",
-    "Protein",
-    "Whey",
-    "BCAA",
-    "Creatine",
-    "Zero Drink",
-    "Vital Drink Zerop",
-    "Zuckerersatz",
+    # NOTE:
+    # Sport/Fitness-Produkte werden nicht mehr pauschal ausgeschlossen.
+    # Sie bleiben im Dataset und erhalten nur dann Relevanzpunkte,
+    # wenn andere Scoring-Signale greifen.
     # Beauty
     "Hyaluron",
     # Tierprodukte

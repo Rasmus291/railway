@@ -3,6 +3,11 @@
 
 {% block content %}
 <style>
+    .main-content {
+        max-width: none;
+        width: 100%;
+        padding: 0;
+    }
     .kw-layout {
         display: flex;
         gap: 0;
@@ -256,6 +261,7 @@
             } else {
                 drawSparklinePlaceholder(canvas);
             }
+            loadInlineSparklineHistory(wrap);
             wrap.addEventListener('click', function(e) {
                 e.stopPropagation();
                 showRankPopover(wrap, wrap.getAttribute('data-product-id'),
@@ -306,16 +312,33 @@
         ctx.beginPath();
         points.forEach(function(v, idx) {
             var x = (idx / (points.length - 1)) * (w - 4) + 2;
-            var y = h - 2 - ((v - min) / range) * (h - 4);  // lower rank = higher on canvas
+            var y = 2 + ((v - min) / range) * (h - 4);  // lower rank = higher on canvas
             if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         });
         ctx.stroke();
         // Dot at latest point
-        var lx = w - 2, ly = h - 2 - ((points[points.length - 1] - min) / range) * (h - 4);
+        var lx = w - 2, ly = 2 + ((points[points.length - 1] - min) / range) * (h - 4);
         ctx.fillStyle = '#e87024';
         ctx.beginPath();
         ctx.arc(lx, ly, 2, 0, Math.PI * 2);
         ctx.fill();
+    }
+
+    function loadInlineSparklineHistory(wrap) {
+        var productId = wrap.getAttribute('data-product-id');
+        var keyword = wrap.getAttribute('data-keyword');
+        var canvas = wrap.querySelector('canvas');
+        if (!productId || !keyword || !canvas) return;
+
+        fetch('/api/keyword-rank-history/?product_id=' + encodeURIComponent(productId)
+            + '&keyword=' + encodeURIComponent(keyword) + '&days=30')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.length) return;
+                var points = data.map(function(d) { return d.rank; });
+                drawSparkline(canvas, points);
+            })
+            .catch(function() {});
     }
 
     function showRankPopover(anchor, productId, kw, currentRank) {
