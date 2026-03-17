@@ -37,10 +37,14 @@
             </select>
         </div>
 
-        <div style="display:flex;gap:0.75rem;">
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
             <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;">
                 <input type="checkbox" id="scrape-async">
                 Asynchron ausführen (Fire & Forget)
+            </label>
+            <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;" id="enrich-label">
+                <input type="checkbox" id="scrape-enrich">
+                Seller/Brand Enrichment (1 Credit/Produkt)
             </label>
         </div>
 
@@ -50,6 +54,12 @@
     </form>
 
     <div id="scrape-status" style="margin-top:1rem;"></div>
+</div>
+
+<!-- SerpApi Credit Usage -->
+<div class="search-box" style="margin-top:1.5rem;">
+    <h3 style="margin-bottom:0.5rem;color:var(--lavita-blue);">SerpApi Credits</h3>
+    <div id="serpapi-credits" style="font-size:0.9rem;color:#555;">Lade…</div>
 </div>
 
 <!-- Add new website -->
@@ -91,6 +101,32 @@
 (function() {
     var platformData = {};
 
+    // Load SerpApi credits
+    function loadSerpApiCredits() {
+        fetch('/api/serpapi-account/').then(r => r.json()).then(function(d) {
+            var el = document.getElementById('serpapi-credits');
+            if (d.error) {
+                el.innerHTML = '<span style="color:#dc3545;">⚠ ' + esc(d.error) + '</span>';
+                return;
+            }
+            var pct = d.searches_per_month ? Math.round((d.this_month_usage / d.searches_per_month) * 100) : 0;
+            var barColor = pct > 80 ? '#dc3545' : pct > 50 ? '#ffc107' : '#28a745';
+            el.innerHTML =
+                '<div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">' +
+                '<span><strong>Plan:</strong> ' + esc(d.plan_name) + '</span>' +
+                '<span><strong>Verbraucht:</strong> ' + d.this_month_usage + ' / ' + d.searches_per_month + '</span>' +
+                '<span><strong>Übrig:</strong> ' + d.total_searches_left + '</span>' +
+                '</div>' +
+                '<div style="margin-top:0.4rem;background:#e9ecef;border-radius:4px;height:8px;max-width:400px;">' +
+                '<div style="width:' + pct + '%;height:100%;background:' + barColor + ';border-radius:4px;"></div>' +
+                '</div>';
+        }).catch(function() {
+            document.getElementById('serpapi-credits').innerHTML =
+                '<span style="color:#888;">Credits konnten nicht geladen werden</span>';
+        });
+    }
+    loadSerpApiCredits();
+
     // Load platforms
     fetch('/api/platforms/').then(r => r.json()).then(data => {
         var sel = document.getElementById('scrape-platform');
@@ -105,18 +141,24 @@
         });
     });
 
-    // Show scraper info when platform changes
+    // Show scraper info when platform changes + auto-check enrichment for Amazon
     document.getElementById('scrape-platform').addEventListener('change', function() {
         var info = document.getElementById('scraper-info');
         var p = platformData[this.value];
+        var enrichCheckbox = document.getElementById('scrape-enrich');
         if (p && p.scraper_key) {
             info.textContent = 'Scraper: ' + p.scraper_key;
             info.style.color = '#28a745';
+            // Auto-check enrichment for Amazon scrapers
+            var isAmazon = p.scraper_key.toLowerCase().indexOf('amazon') !== -1;
+            enrichCheckbox.checked = isAmazon;
         } else if (p) {
             info.textContent = '⚠ Kein Scraper konfiguriert';
             info.style.color = '#dc3545';
+            enrichCheckbox.checked = false;
         } else {
             info.textContent = '';
+            enrichCheckbox.checked = false;
         }
     });
 
@@ -152,6 +194,7 @@
             query: document.getElementById('scrape-query').value,
             target_url: document.getElementById('scrape-target-url').value,
             page_limit: document.getElementById('scrape-page-limit').value,
+            enrich_details: document.getElementById('scrape-enrich').checked,
         };
 
         btn.disabled = true;
@@ -192,6 +235,9 @@
             btn.textContent = '🔍 Scrape starten';
             statusDiv.innerHTML = '<p style="color:#dc3545;">Netzwerkfehler</p>';
         });
+
+        // Refresh credits after scrape completes
+        setTimeout(loadSerpApiCredits, 2000);
     });
 
     function getCookie(name) {

@@ -41,6 +41,8 @@ body {
     flex-shrink: 0;
     transition: width 0.25s ease, padding 0.25s ease;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
 }
 
 .sidebar-header {

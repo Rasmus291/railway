@@ -578,6 +578,36 @@ def health(request):
     return Response({"status": "ok"})
 
 
+@api_view(["GET"])
+def serpapi_account(request):
+    """Return SerpApi credit usage from the account endpoint."""
+    import requests as http_requests
+    from django.conf import settings as django_settings
+
+    api_key = getattr(django_settings, "SERPAPI_KEY", "")
+    if not api_key:
+        return Response({"error": "SERPAPI_KEY not configured."}, status=500)
+
+    try:
+        r = http_requests.get(
+            "https://serpapi.com/account.json",
+            params={"api_key": api_key},
+            timeout=10,
+        )
+        r.raise_for_status()
+        data = r.json()
+        return Response({
+            "plan_name": data.get("plan_name", ""),
+            "searches_per_month": data.get("searches_per_month"),
+            "total_searches_left": data.get("total_searches_left"),
+            "this_month_usage": data.get("this_month_usage"),
+            "this_hour_searches": data.get("this_hour_searches"),
+            "last_hour_searches": data.get("last_hour_searches"),
+        })
+    except Exception as exc:
+        return Response({"error": str(exc)}, status=502)
+
+
 # ------------------------------------------------------------------
 # quick_scrape  (URL + keyword → firecrawl_site, auto-platform)
 # ------------------------------------------------------------------
