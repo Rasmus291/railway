@@ -21,6 +21,9 @@ from .views import (
     enrich_amazon_descriptions,
     product_group_profile,
     product_groups_list,
+    dashboard_new_competitors,
+    dashboard_rank_movers,
+    dashboard_price_movers,
 )
 
 router = DefaultRouter()
@@ -46,4 +49,7 @@ urlpatterns = [
     path("enrich-amazon-descriptions/", enrich_amazon_descriptions, name="enrich-amazon-descriptions"),
     path("product-group/", product_group_profile, name="product-group-profile"),
     path("product-groups/", product_groups_list, name="product-groups-list"),
+    path("dashboard/new-competitors/", dashboard_new_competitors, name="dashboard-new-competitors"),
+    path("dashboard/rank-movers/", dashboard_rank_movers, name="dashboard-rank-movers"),
+    path("dashboard/price-movers/", dashboard_price_movers, name="dashboard-price-movers"),
 ]

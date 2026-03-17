@@ -14,6 +14,9 @@ from .api import (
     enrich_amazon_descriptions,
     product_group_profile,
     product_groups_list,
+    dashboard_new_competitors,
+    dashboard_rank_movers,
+    dashboard_price_movers,
 )
 from .pages import (
     dashboard,
