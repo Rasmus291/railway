@@ -26,6 +26,25 @@ _SEARCH_PATTERNS = [
     "{base}/search/{query}",
 ]
 
+# Extended pattern list – tried as fallback when the main list fails.
+# Covers Shopware 5/6, WooCommerce, Typo3, OXID, and common German shops.
+_SEARCH_PATTERNS_EXTENDED = [
+    "{base}/?sSearch={query}",                     # Shopware 5
+    "{base}/index.php?sSearch={query}",            # Shopware 5 alt
+    "{base}/search?sSearch={query}",               # Shopware 5 alt
+    "{base}/suche?sSearch={query}",                # Shopware 5 alt
+    "{base}/?s={query}",                           # WooCommerce / WordPress
+    "{base}/shop/?s={query}",                      # WooCommerce (with shop prefix)
+    "{base}/produkte/?s={query}",                  # WooCommerce DE
+    "{base}/en/search?q={query}",                  # Shopware 6 EN
+    "{base}/de/search?q={query}",                  # Shopware 6 DE
+    "{base}/search?keywords={query}",              # OSCommerce / ZenCart
+    "{base}/suche?q={query}",                      # Generic DE
+    "{base}/suche/?q={query}",                     # Generic DE alt
+    "{base}/ergebnis/?q={query}",                  # Generic DE
+    "{base}/nc/suche/?tx_solr%5Bq%5D={query}",    # Typo3 Solr
+]
+
 _PRODUCT_EXTRACT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -137,7 +156,26 @@ class FirecrawlSearchScraper(BaseScraper):
                     break
 
         if not search_url:
-            logger.warning("No working search pattern found for %s", base_url)
+            logger.info("No working standard search pattern found for %s", base_url)
+            # Extended pattern discovery if all standard patterns failed
+            logger.info("Standard patterns exhausted, trying extended patterns for %s", base_url)
+            for pattern in _SEARCH_PATTERNS_EXTENDED:
+                candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
+                logger.info("Trying extended pattern: %s", candidate_url)
+                items = self._scrape_with_retry(app, candidate_url, retries=1)
+                if items:
+                    search_url = pattern
+                    logger.info("Found working extended pattern: %s (%d products)", pattern, len(items))
+                    self._save_pattern(platform_id, pattern)
+                    break
+
+        if not search_url:
+            logger.warning(
+                "No working search URL found for %s with keyword '%s'. "
+                "The website may use a custom search structure. "
+                "Set 'search_url_pattern' manually on the Platform if you know the correct URL.",
+                base_url, query,
+            )
             return []
 
         # First page already fetched above

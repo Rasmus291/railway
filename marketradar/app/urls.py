@@ -16,6 +16,8 @@ from .views import (
     quick_scrape,
     add_website,
     keyword_rank_history,
+    relevance_test,
+    enrich_amazon_descriptions,
 )
 
 router = DefaultRouter()
@@ -36,4 +38,6 @@ urlpatterns = [
     path("quick-scrape/", quick_scrape, name="quick-scrape"),
     path("add-website/", add_website, name="add-website"),
     path("keyword-rank-history/", keyword_rank_history, name="keyword-rank-history"),
+    path("relevance-test/", relevance_test, name="relevance-test"),
+    path("enrich-amazon-descriptions/", enrich_amazon_descriptions, name="enrich-amazon-descriptions"),
 ]

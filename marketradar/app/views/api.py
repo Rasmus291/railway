@@ -774,3 +774,157 @@ def keyword_rank_history(request):
     ]
 
     return Response(data)
+
+
+# ── Relevance Test ───────────────────────────────────────────────────
+
+@api_view(["GET"])
+def relevance_test(request):
+    """Run the relevance scoring test against the defined test products (dry-run).
+
+    GET /api/relevance-test/
+    """
+    from marketradar.app.relevance import score_product
+    from marketradar.app.management.commands.scrape_relevance_test import TEST_PRODUCTS
+    from marketradar.app.models import Product
+
+    results = []
+    passed = 0
+    failed = 0
+
+    for entry in TEST_PRODUCTS:
+        name = entry["name"]
+        cat = entry.get("cat", "")
+        desc = entry.get("desc", "")
+        score = score_product(name, cat, desc)
+        expect_min = entry.get("expect_min")
+        expect_max = entry.get("expect_max")
+
+        ok = True
+        if expect_min is not None and score < expect_min:
+            ok = False
+        if expect_max is not None and score >= expect_max + 1:
+            ok = False
+
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+
+        # Look up matching product in DB for thumbnail + URL
+        search_keyword = entry.get("db_search_keyword", name)
+        db_product = (
+            Product.objects.filter(name__icontains=search_keyword)
+            .only("name", "url", "extra_data")
+            .first()
+        )
+        thumbnail = ""
+        product_url = ""
+        db_name = ""
+        if db_product:
+            thumbnail = (db_product.extra_data or {}).get("thumbnail", "")
+            product_url = db_product.url or ""
+            db_name = db_product.name
+
+        if score >= 4:
+            label_str = "Sehr streng"
+        elif score >= 3:
+            label_str = "Streng"
+        elif score >= 1:
+            label_str = "Normal"
+        elif score >= 0:
+            label_str = "Locker"
+        else:
+            label_str = "Irrelevant"
+
+        results.append({
+            "name": name,
+            "category": entry.get("category", ""),
+            "score": score,
+            "label": label_str,
+            "ok": ok,
+            "expect_min": expect_min,
+            "expect_max": expect_max,
+            "thumbnail": thumbnail,
+            "url": product_url,
+            "db_name": db_name,
+        })
+
+    return Response({
+        "passed": passed,
+        "failed": failed,
+        "total": len(results),
+        "results": results,
+    })
+
+
+@api_view(["POST"])
+def enrich_amazon_descriptions(request):
+    """Enrich Amazon products without descriptions by re-fetching via SerpAPI.
+
+    POST /api/enrich-amazon-descriptions/
+    Body (optional): {"limit": 10, "force": false}
+    Returns: {"updated": N, "failed": N, "total": N, "results": [...]}
+    """
+    import time
+    from marketradar.app.models import Product, Platform
+    from marketradar.app.scrapers.amazon import AmazonScraper
+
+    limit = int(request.data.get("limit", 0))
+    force = bool(request.data.get("force", False))
+
+    platform = Platform.objects.filter(scraper_key="amazon_de").first()
+    if not platform:
+        return Response({"error": "No Amazon platform configured."}, status=400)
+
+    qs = Product.objects.filter(platform=platform).exclude(external_id="")
+    if not force:
+        products = [p for p in qs if not (p.extra_data or {}).get("description")]
+    else:
+        products = list(qs)
+
+    if limit:
+        products = products[:limit]
+
+    total = len(products)
+    scraper = AmazonScraper()
+    results = []
+    updated = 0
+    failed = 0
+
+    for p in products:
+        asin = p.external_id
+        detail = scraper._fetch_product_detail(asin)
+        entry = {"asin": asin, "name": p.name[:80], "success": False, "description": ""}
+        if detail is None:
+            failed += 1
+        else:
+            changed = False
+            extra = dict(p.extra_data or {})
+            if detail.get("description"):
+                extra["description"] = detail["description"]
+                entry["description"] = detail["description"][:120]
+                changed = True
+            if detail.get("bsr_categories") and not extra.get("bsr_categories"):
+                extra["bsr_categories"] = detail["bsr_categories"]
+                changed = True
+            if detail.get("brand") and not extra.get("brand_from_detail"):
+                extra["brand_from_detail"] = detail["brand"]
+                changed = True
+            if detail.get("seller") and not extra.get("seller_from_detail"):
+                extra["seller_from_detail"] = detail["seller"]
+                changed = True
+            if changed:
+                p.extra_data = extra
+                p.save(update_fields=["extra_data"])
+                updated += 1
+                entry["success"] = True
+        results.append(entry)
+        time.sleep(0.5)
+
+    return Response({
+        "updated": updated,
+        "failed": failed,
+        "total": total,
+        "results": results,
+    })

@@ -88,10 +88,13 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
                 # Products with manual_relevance are checked via effective_score,
                 # others via automatic keyword scoring.
                 matching_ids = [
-                    pid for pid, name, cat, manual in
-                    Product.objects.values_list("id", "name", "category", "manual_relevance")
+                    pid for pid, name, cat, manual, extra in
+                    Product.objects.values_list("id", "name", "category", "manual_relevance", "extra_data")
                     if (
-                        MANUAL_RELEVANCE_SCORES.get(manual, score_product(name, cat))
+                        MANUAL_RELEVANCE_SCORES.get(manual, score_product(
+                            name, cat, 
+                            (extra or {}).get("description", "")
+                        ))
                         >= threshold
                     )
                 ]
