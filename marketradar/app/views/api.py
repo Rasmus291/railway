@@ -806,6 +806,160 @@ def keyword_rank_history(request):
     return Response(data)
 
 
+# ── Relevance Test ───────────────────────────────────────────────────
+
+@api_view(["GET"])
+def relevance_test(request):
+    """Run the relevance scoring test against the defined test products (dry-run).
+
+    GET /api/relevance-test/
+    """
+    from marketradar.app.relevance import score_product
+    from marketradar.app.management.commands.scrape_relevance_test import TEST_PRODUCTS
+    from marketradar.app.models import Product
+
+    results = []
+    passed = 0
+    failed = 0
+
+    for entry in TEST_PRODUCTS:
+        name = entry["name"]
+        cat = entry.get("cat", "")
+        desc = entry.get("desc", "")
+        score = score_product(name, cat, desc)
+        expect_min = entry.get("expect_min")
+        expect_max = entry.get("expect_max")
+
+        ok = True
+        if expect_min is not None and score < expect_min:
+            ok = False
+        if expect_max is not None and score >= expect_max + 1:
+            ok = False
+
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+
+        # Look up matching product in DB for thumbnail + URL
+        search_keyword = entry.get("db_search_keyword", name)
+        db_product = (
+            Product.objects.filter(name__icontains=search_keyword)
+            .only("name", "url", "extra_data")
+            .first()
+        )
+        thumbnail = ""
+        product_url = ""
+        db_name = ""
+        if db_product:
+            thumbnail = (db_product.extra_data or {}).get("thumbnail", "")
+            product_url = db_product.url or ""
+            db_name = db_product.name
+
+        if score >= 4:
+            label_str = "Sehr streng"
+        elif score >= 3:
+            label_str = "Streng"
+        elif score >= 1:
+            label_str = "Normal"
+        elif score >= 0:
+            label_str = "Locker"
+        else:
+            label_str = "Irrelevant"
+
+        results.append({
+            "name": name,
+            "category": entry.get("category", ""),
+            "score": score,
+            "label": label_str,
+            "ok": ok,
+            "expect_min": expect_min,
+            "expect_max": expect_max,
+            "thumbnail": thumbnail,
+            "url": product_url,
+            "db_name": db_name,
+        })
+
+    return Response({
+        "passed": passed,
+        "failed": failed,
+        "total": len(results),
+        "results": results,
+    })
+
+
+@api_view(["POST"])
+def enrich_amazon_descriptions(request):
+    """Enrich Amazon products without descriptions by re-fetching via SerpAPI.
+
+    POST /api/enrich-amazon-descriptions/
+    Body (optional): {"limit": 10, "force": false}
+    Returns: {"updated": N, "failed": N, "total": N, "results": [...]}
+    """
+    import time
+    from marketradar.app.models import Product, Platform
+    from marketradar.app.scrapers.amazon import AmazonScraper
+
+    limit = int(request.data.get("limit", 0))
+    force = bool(request.data.get("force", False))
+
+    platform = Platform.objects.filter(scraper_key="amazon_de").first()
+    if not platform:
+        return Response({"error": "No Amazon platform configured."}, status=400)
+
+    qs = Product.objects.filter(platform=platform).exclude(external_id="")
+    if not force:
+        products = [p for p in qs if not (p.extra_data or {}).get("description")]
+    else:
+        products = list(qs)
+
+    if limit:
+        products = products[:limit]
+
+    total = len(products)
+    scraper = AmazonScraper()
+    results = []
+    updated = 0
+    failed = 0
+
+    for p in products:
+        asin = p.external_id
+        detail = scraper._fetch_product_detail(asin)
+        entry = {"asin": asin, "name": p.name[:80], "success": False, "description": ""}
+        if detail is None:
+            failed += 1
+        else:
+            changed = False
+            extra = dict(p.extra_data or {})
+            if detail.get("description"):
+                extra["description"] = detail["description"]
+                entry["description"] = detail["description"][:120]
+                changed = True
+            if detail.get("bsr_categories") and not extra.get("bsr_categories"):
+                extra["bsr_categories"] = detail["bsr_categories"]
+                changed = True
+            if detail.get("brand") and not extra.get("brand_from_detail"):
+                extra["brand_from_detail"] = detail["brand"]
+                changed = True
+            if detail.get("seller") and not extra.get("seller_from_detail"):
+                extra["seller_from_detail"] = detail["seller"]
+                changed = True
+            if changed:
+                p.extra_data = extra
+                p.save(update_fields=["extra_data"])
+                updated += 1
+                entry["success"] = True
+        results.append(entry)
+        time.sleep(0.5)
+
+    return Response({
+        "updated": updated,
+        "failed": failed,
+        "total": total,
+        "results": results,
+    })
+
+
 # ------------------------------------------------------------------
 # product_group_profile  (canonical_id-centric product profile)
 # ------------------------------------------------------------------
@@ -872,6 +1026,30 @@ def product_groups_list(request):
     search = request.query_params.get("search", "").strip()
     if search:
         qs = qs.filter(name__icontains=search)
+
+    # Optional relevance_min filter
+    rel_min = request.query_params.get("relevance_min", "").strip()
+    if rel_min:
+        try:
+            from marketradar.app.relevance import score_product, MANUAL_RELEVANCE_SCORES
+            threshold = int(rel_min)
+            matching_ids = [
+                p.id for p in Product.objects
+                    .filter(canonical_id__in=qs.values_list("canonical_id", flat=True).distinct())
+                    .only("id", "name", "category", "manual_relevance", "extra_data", "canonical_id")
+                if (MANUAL_RELEVANCE_SCORES.get(p.manual_relevance)
+                    if p.manual_relevance
+                    else score_product(p.name, p.category or "",
+                        (p.extra_data or {}).get("description", ""))) >= threshold
+            ]
+            # Keep only canonical_ids where at least one product matches
+            relevant_cids = set(
+                Product.objects.filter(id__in=matching_ids)
+                    .values_list("canonical_id", flat=True)
+            )
+            qs = qs.filter(canonical_id__in=relevant_cids)
+        except (ValueError, Exception):
+            pass
 
     # Build groups dict
     groups: dict[str, dict] = {}
@@ -1102,3 +1280,202 @@ def product_group_profile(request):
         "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
         "total_reviews": sum(review_counts) if review_counts else None,
     })
+
+
+# ------------------------------------------------------------------
+# Dashboard widgets
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def dashboard_new_competitors(request):
+    """Return products first seen in the last N days that pass the relevance threshold.
+
+    GET /api/dashboard/new-competitors/?days=7&limit=10&relevance_min=1
+    """
+    from datetime import timedelta
+    from django.utils import timezone
+    from marketradar.app.models import Product
+    from marketradar.app.relevance import effective_score
+
+    days         = int(request.query_params.get("days", 3))
+    limit        = int(request.query_params.get("limit", 10))
+    rel_min      = int(request.query_params.get("relevance_min", 1))
+    cutoff       = timezone.now() - timedelta(days=days)
+
+    qs = (
+        Product.objects
+        .order_by("-first_seen_at")
+        .select_related("platform")
+    )
+
+    results = []
+    for p in qs:
+        if p.first_seen_at < cutoff:
+            break
+        if effective_score(p) < rel_min:
+            continue
+        results.append({
+            "id": p.id,
+            "name": p.name,
+            "url": p.url,
+            "platform": p.platform.name if p.platform else "",
+            "price": float(p.price) if p.price is not None else None,
+            "rating": float(p.rating) if p.rating is not None else None,
+            "thumbnail": (p.extra_data or {}).get("thumbnail", ""),
+            "relevance_score": effective_score(p),
+            "first_seen_at": p.first_seen_at,
+        })
+        if len(results) >= limit:
+            break
+
+    return Response({"count": len(results), "days": days, "results": results})
+
+
+@api_view(["GET"])
+def dashboard_rank_movers(request):
+    """Return product+keyword pairs with the biggest rank change in the last N days.
+
+    GET /api/dashboard/rank-movers/?days=7&limit=10&relevance_min=1
+    Returns biggest climbers/fallers per same keyword history.
+    """
+    from datetime import timedelta
+    from marketradar.app.models import KeywordRankSnapshot
+    from marketradar.app.relevance import effective_score
+
+    days     = int(request.query_params.get("days", 7))
+    limit    = int(request.query_params.get("limit", 5))   # per direction
+    rel_min  = int(request.query_params.get("relevance_min", 1))
+    min_delta = int(request.query_params.get("min_delta", 5))  # min rank change to show
+    cutoff   = timezone.now() - timedelta(days=days)
+
+    snaps = (
+        KeywordRankSnapshot.objects
+        .filter(captured_at__gte=cutoff)
+        .select_related("product", "product__platform")
+        .order_by("product_id", "keyword", "captured_at")
+    )
+
+    climbers, fallers = [], []
+
+    def _row(product, keyword, rank_previous, rank_now, rank_delta):
+        return {
+            "id": product.id,
+            "name": product.name,
+            "url": product.url,
+            "platform": product.platform.name if product.platform else "",
+            "keyword": keyword,
+            "rank": rank_now,
+            "rank_previous": rank_previous,
+            "rank_delta": rank_delta,
+            "thumbnail": (product.extra_data or {}).get("thumbnail", ""),
+            "relevance_score": effective_score(product),
+        }
+
+    pair_bounds: dict[tuple[int, str], dict] = {}
+    for snap in snaps:
+        key = (snap.product_id, snap.keyword)
+        row = pair_bounds.get(key)
+        if row is None:
+            pair_bounds[key] = {
+                "product": snap.product,
+                "keyword": snap.keyword,
+                "first_rank": snap.rank,
+                "last_rank": snap.rank,
+            }
+            continue
+        row["last_rank"] = snap.rank
+
+    for row in pair_bounds.values():
+        product = row["product"]
+        if effective_score(product) < rel_min:
+            continue
+        rank_previous = row["first_rank"]
+        rank_now = row["last_rank"]
+        rank_delta = rank_now - rank_previous
+        if abs(rank_delta) < min_delta:
+            continue
+        item = _row(product, row["keyword"], rank_previous, rank_now, rank_delta)
+        if rank_delta < 0:
+            climbers.append(item)
+        elif rank_delta > 0:
+            fallers.append(item)
+
+    climbers.sort(key=lambda x: x["rank_delta"])
+    fallers.sort(key=lambda x: x["rank_delta"], reverse=True)
+
+    return Response({
+        "climbers": climbers[:limit],
+        "fallers": fallers[:limit],
+        "days": days,
+    })
+
+
+@api_view(["GET"])
+def dashboard_price_movers(request):
+    """Return products with the biggest price change in the last N days.
+
+    GET /api/dashboard/price-movers/?days=7&limit=10&relevance_min=1
+    Comparison is always within the same product record, therefore on the same platform.
+    """
+    from datetime import timedelta
+    from django.utils import timezone
+    from marketradar.app.models import ProductSnapshot
+    from marketradar.app.relevance import effective_score
+
+    days    = int(request.query_params.get("days", 7))
+    limit   = int(request.query_params.get("limit", 5))
+    rel_min = int(request.query_params.get("relevance_min", 1))
+    min_pct = float(request.query_params.get("min_pct", 15.0))  # min % change to show
+    cutoff  = timezone.now() - timedelta(days=days)
+
+    snaps = (
+        ProductSnapshot.objects
+        .filter(price_changed=True, captured_at__gte=cutoff,
+                price_delta__isnull=False)
+        .select_related("product", "product__platform")
+        .order_by("-captured_at")
+    )
+
+    seen: set = set()
+    increases, decreases = [], []
+
+    def _row(snap):
+        p = snap.product
+        return {
+            "id": p.id,
+            "name": p.name,
+            "url": p.url,
+            "platform": p.platform.name if p.platform else "",
+            "price": float(snap.price) if snap.price else None,
+            "price_previous": float(snap.price_previous) if snap.price_previous else None,
+            "price_delta": float(snap.price_delta) if snap.price_delta else None,
+            "price_delta_pct": round(float(snap.price_delta) / float(snap.price_previous) * 100, 1)
+                if snap.price_previous else None,
+            "thumbnail": (p.extra_data or {}).get("thumbnail", ""),
+            "relevance_score": effective_score(p),
+        }
+
+    for snap in snaps:
+        pid = snap.product_id
+        if pid in seen:
+            continue
+        if effective_score(snap.product) < rel_min:
+            continue
+        seen.add(pid)
+        if snap.price_delta and snap.price_previous:
+            pct = abs(float(snap.price_delta) / float(snap.price_previous) * 100)
+            if pct < min_pct:
+                continue
+        if snap.price_delta and snap.price_delta > 0:
+            if len(increases) < limit:
+                increases.append(_row(snap))
+        elif snap.price_delta and snap.price_delta < 0:
+            if len(decreases) < limit:
+                decreases.append(_row(snap))
+        if len(increases) >= limit and len(decreases) >= limit:
+            break
+
+    increases.sort(key=lambda x: x["price_delta"], reverse=True)
+    decreases.sort(key=lambda x: x["price_delta"])
+
+    return Response({"increases": increases, "decreases": decreases, "days": days})

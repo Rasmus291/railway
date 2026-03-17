@@ -178,6 +178,75 @@
 .delta-up   { color: #dc3545; font-weight: 600; }
 .delta-down { color: #28a745; font-weight: 600; }
 
+/* ── Platform banners row ── */
+.platform-banners {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.6rem;
+}
+.platform-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.15s;
+    color: #fff;
+}
+.platform-banner:hover { opacity: 0.85; text-decoration: none; color: #fff; }
+.platform-banner .pb-id {
+    font-weight: 400;
+    font-family: monospace;
+    font-size: 0.72rem;
+    opacity: 0.85;
+    margin-left: 0.2rem;
+}
+.platform-banner.pb-amazon  { background: #ff9900; color: #111; }
+.platform-banner.pb-amazon:hover { color: #111; }
+.platform-banner.pb-google  { background: #4285f4; }
+.platform-banner.pb-ebay    { background: #e53238; }
+.platform-banner.pb-otto    { background: #ea6926; }
+.platform-banner.pb-rewe    { background: #cc071e; }
+.platform-banner.pb-default { background: rgba(255,255,255,0.2); }
+.platform-banner.pb-current { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* ── BSR Categories section ── */
+.bsr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.6rem;
+}
+.bsr-entry {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    background: var(--lavita-bg-light-alt, #f7f9fb);
+    border-radius: 8px;
+    border: 1px solid var(--lavita-tide-light, #e8edf1);
+}
+.bsr-rank {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--lavita-blumine-dark, #00497a);
+    min-width: 60px;
+    text-align: center;
+}
+.bsr-cat {
+    font-size: 0.82rem;
+    color: #555;
+    line-height: 1.3;
+}
+.bsr-empty {
+    color: #999;
+    font-size: 0.85rem;
+    font-style: italic;
+}
+
 /* ── Loading ── */
 .profile-loading {
     text-align: center;
@@ -213,6 +282,8 @@
     <a class="profile-link" id="profileLink" href="#" target="_blank" rel="noopener">
         → Auf der Plattform ansehen ↗
     </a>
+    <!-- Platform banners row -->
+    <div class="platform-banners" id="platformBanners" style="display:none;"></div>
 </div>
 
 <!-- ═══════ Body ═══════ -->
@@ -266,6 +337,12 @@
             <div class="steck-label">Zuletzt gesehen</div>
             <div class="steck-value small" id="steckLastSeen">—</div>
         </div>
+    </div>
+
+    <!-- BSR Categories section -->
+    <div class="profile-section" id="sectionBsr" style="display:none;">
+        <h2>📊 BSR Rankings nach Kategorie</h2>
+        <div class="bsr-grid" id="bsrGrid"></div>
     </div>
 
     <!-- Cross-Platform variants -->
@@ -359,6 +436,24 @@
         if (k.includes('ebay'))   return 'pbadge-ebay';
         return 'pbadge-other';
     }
+    function platformBannerClass(name) {
+        const k = (name || '').toLowerCase();
+        if (k.includes('amazon')) return 'pb-amazon';
+        if (k.includes('google')) return 'pb-google';
+        if (k.includes('ebay'))   return 'pb-ebay';
+        if (k.includes('otto'))   return 'pb-otto';
+        if (k.includes('rewe'))   return 'pb-rewe';
+        return 'pb-default';
+    }
+    function platformIcon(name) {
+        const k = (name || '').toLowerCase();
+        if (k.includes('amazon')) return '🛒';
+        if (k.includes('google')) return '🔍';
+        if (k.includes('ebay'))   return '🏷️';
+        if (k.includes('otto'))   return '🏠';
+        if (k.includes('rewe'))   return '🛍️';
+        return '🌐';
+    }
     function starsHtml(rating) {
         if (rating == null) return '—';
         const full = Math.floor(rating);
@@ -420,8 +515,11 @@
             $loading.style.display = 'none';
             document.getElementById('steckbrief').style.display = 'grid';
 
-            // Cross-platform
-            if (p.canonical_id) loadCrossPlatform(p.canonical_id, p.id);
+            // BSR categories
+            renderBsr(p);
+
+            // Platform banners + Cross-platform
+            loadPlatformBanners(p);
 
             // Snapshots
             loadSnapshots(p.id);
@@ -431,29 +529,106 @@
         }
     }
 
-    // ── Cross-platform products ──
-    async function loadCrossPlatform(canonicalId, currentId) {
-        try {
-            const resp = await fetch(`/api/products/?canonical_id=${canonicalId}&page_size=50`);
-            const data = await resp.json();
-            const items = (data.results || data || []).filter(p => p.id !== currentId);
-            if (items.length === 0) return;
+    // ── BSR Categories ──
+    function renderBsr(product) {
+        const bsrCats = (product.extra_data || {}).bsr_categories || [];
+        const $section = document.getElementById('sectionBsr');
+        const $grid = document.getElementById('bsrGrid');
 
-            document.getElementById('crossCanonicalId').textContent = canonicalId;
-            const $body = document.getElementById('crossBody');
-            $body.innerHTML = items.map(p => {
-                const pn = p.platform_name || p.platform_detail?.name || '';
-                return `<tr>
-                    <td><span class="pbadge ${platformBadgeClass(pn)}" style="font-size:0.65rem;">${pn}</span></td>
-                    <td><a href="/product/${p.id}/">${p.name}</a></td>
-                    <td>${fmtPrice(p.price)}</td>
-                    <td>${p.rating != null ? p.rating + ' ★' : '—'}</td>
-                    <td>${(p.review_count || 0).toLocaleString('de-DE')}</td>
-                </tr>`;
-            }).join('');
+        // Build entries: use detailed bsr_categories if available, otherwise fallback to rank/rank_category
+        let entries = bsrCats.filter(e => e.category && e.rank);
+        if (entries.length === 0 && product.rank) {
+            entries = [{ rank: product.rank, category: product.rank_category || 'Hauptkategorie' }];
+        }
+        if (entries.length === 0) return;
 
-            document.getElementById('sectionCross').style.display = 'block';
-        } catch (e) { console.warn('Cross-platform load error:', e); }
+        $grid.innerHTML = entries.map(e => `
+            <div class="bsr-entry">
+                <div class="bsr-rank">#${e.rank.toLocaleString('de-DE')}</div>
+                <div class="bsr-cat">${e.category}</div>
+            </div>
+        `).join('');
+        $section.style.display = 'block';
+    }
+
+    // ── Platform banners (all platforms + unique IDs) ──
+    async function loadPlatformBanners(product) {
+        const $banners = document.getElementById('platformBanners');
+        const platformName = product.platform_name || product.platform_detail?.name || '';
+
+        // Start with current product as a banner
+        const allListings = [{
+            platform: platformName,
+            external_id: product.external_id,
+            url: product.url,
+            id: product.id,
+            isCurrent: true,
+        }];
+
+        // Load cross-platform siblings
+        let crossItems = [];
+        if (product.canonical_id) {
+            try {
+                const resp = await fetch(`/api/products/?canonical_id=${product.canonical_id}&page_size=50`);
+                const data = await resp.json();
+                crossItems = (data.results || data || []).filter(p => p.id !== product.id);
+            } catch (e) { console.warn('Platform banners load error:', e); }
+        }
+
+        // Deduplicate: only show each platform+external_id once
+        const seen = new Set();
+        seen.add(`${platformName}||${product.external_id}`);
+
+        crossItems.forEach(p => {
+            const pn = p.platform_name || p.platform_detail?.name || '';
+            const key = `${pn}||${p.external_id}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                allListings.push({
+                    platform: pn,
+                    external_id: p.external_id,
+                    url: p.url,
+                    id: p.id,
+                    isCurrent: false,
+                });
+            }
+        });
+
+        // Render banners
+        $banners.innerHTML = allListings.map(l => {
+            const cls = `platform-banner ${platformBannerClass(l.platform)}${l.isCurrent ? ' pb-current' : ''}`;
+            const href = l.isCurrent ? (l.url || '#') : `/product/${l.id}/`;
+            const target = l.isCurrent ? ' target="_blank" rel="noopener"' : '';
+            const title = l.isCurrent ? `Auf ${l.platform} ansehen` : `Profil auf ${l.platform} öffnen`;
+            return `<a class="${cls}" href="${href}"${target} title="${title}">
+                ${platformIcon(l.platform)} ${l.platform}
+                <span class="pb-id">${l.external_id}</span>
+            </a>`;
+        }).join('');
+
+        $banners.style.display = 'flex';
+
+        // Also populate cross-platform table (only if there are siblings)
+        if (crossItems.length > 0 && product.canonical_id) {
+            loadCrossPlatformTable(product.canonical_id, product.id, crossItems);
+        }
+    }
+
+    // ── Cross-platform table ──
+    function loadCrossPlatformTable(canonicalId, currentId, items) {
+        document.getElementById('crossCanonicalId').textContent = canonicalId;
+        const $body = document.getElementById('crossBody');
+        $body.innerHTML = items.map(p => {
+            const pn = p.platform_name || p.platform_detail?.name || '';
+            return `<tr>
+                <td><span class="pbadge ${platformBadgeClass(pn)}" style="font-size:0.65rem;">${pn}</span></td>
+                <td><a href="/product/${p.id}/">${p.name}</a></td>
+                <td>${fmtPrice(p.price)}</td>
+                <td>${p.rating != null ? p.rating + ' ★' : '—'}</td>
+                <td>${(p.review_count || 0).toLocaleString('de-DE')}</td>
+            </tr>`;
+        }).join('');
+        document.getElementById('sectionCross').style.display = 'block';
     }
 
     // ── Snapshots + charts ──

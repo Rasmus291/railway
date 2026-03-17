@@ -10,8 +10,13 @@ from .api import (
     quick_scrape,
     add_website,
     keyword_rank_history,
+    relevance_test,
+    enrich_amazon_descriptions,
     product_group_profile,
     product_groups_list,
+    dashboard_new_competitors,
+    dashboard_rank_movers,
+    dashboard_price_movers,
 )
 from .pages import (
     dashboard,
@@ -43,6 +48,8 @@ __all__ = [
     "quick_scrape",
     "add_website",
     "keyword_rank_history",
+    "relevance_test",
+    "enrich_amazon_descriptions",
     "product_group_profile",
     "product_groups_list",
     "dashboard",

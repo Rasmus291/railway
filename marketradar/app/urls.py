@@ -17,8 +17,13 @@ from .views import (
     quick_scrape,
     add_website,
     keyword_rank_history,
+    relevance_test,
+    enrich_amazon_descriptions,
     product_group_profile,
     product_groups_list,
+    dashboard_new_competitors,
+    dashboard_rank_movers,
+    dashboard_price_movers,
 )
 
 router = DefaultRouter()
@@ -40,6 +45,11 @@ urlpatterns = [
     path("quick-scrape/", quick_scrape, name="quick-scrape"),
     path("add-website/", add_website, name="add-website"),
     path("keyword-rank-history/", keyword_rank_history, name="keyword-rank-history"),
+    path("relevance-test/", relevance_test, name="relevance-test"),
+    path("enrich-amazon-descriptions/", enrich_amazon_descriptions, name="enrich-amazon-descriptions"),
     path("product-group/", product_group_profile, name="product-group-profile"),
     path("product-groups/", product_groups_list, name="product-groups-list"),
+    path("dashboard/new-competitors/", dashboard_new_competitors, name="dashboard-new-competitors"),
+    path("dashboard/rank-movers/", dashboard_rank_movers, name="dashboard-rank-movers"),
+    path("dashboard/price-movers/", dashboard_price_movers, name="dashboard-price-movers"),
 ]

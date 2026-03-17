@@ -395,6 +395,8 @@
     {% endfor %}
 </div>
 
+<!-- Relevanz-Test tab removed from UI; API endpoints /api/relevance-test/ and /api/enrich-amazon-descriptions/ remain active -->
+
 </div><!-- /debugContent -->
 
 {% endblock %}
@@ -616,6 +618,139 @@
 
     loadData();
     setInterval(loadData, REFRESH_INTERVAL);
+
+    // ── Relevanz-Test ──────────────────────────────────────────────
+    window.runRelevanceTest = function() {
+        const btn = document.getElementById('runRelevanceTest');
+        const status = document.getElementById('relevanceTestStatus');
+        btn.disabled = true;
+        status.textContent = 'Läuft…';
+
+        fetch('/api/relevance-test/')
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                const passed = data.passed, failed = data.failed, total = data.total;
+                status.textContent = '';
+
+                const summaryEl = document.getElementById('relevanceTestSummary');
+                summaryEl.innerHTML = `
+                    <span style="font-size:1rem;font-weight:700;">
+                        ${failed === 0
+                            ? '<span style="color:#28a745;">✅ Alle ' + passed + ' Tests bestanden</span>'
+                            : '<span style="color:#dc3545;">❌ ' + failed + ' von ' + total + ' fehlgeschlagen</span>'}
+                    </span>`;
+
+                const LABEL_COLORS = {
+                    'Sehr streng': '#1565c0',
+                    'Streng':      '#2e7d32',
+                    'Normal':      '#f57f17',
+                    'Locker':      '#888',
+                    'Irrelevant':  '#c62828',
+                };
+
+                const tbody = document.getElementById('relevanceTestBody');
+                tbody.innerHTML = data.results.map(r => {
+                    const color = LABEL_COLORS[r.label] || '#333';
+                    const expectStr = r.expect_min != null
+                        ? '≥ ' + r.expect_min
+                        : r.expect_max != null
+                            ? '&lt; ' + (r.expect_max + 1)
+                            : '—';
+                    const statusIcon = r.ok
+                        ? '<span style="color:#28a745;font-weight:700;">✅</span>'
+                        : '<span style="color:#dc3545;font-weight:700;">❌</span>';
+                    const imgCell = r.thumbnail
+                        ? `<img src="${r.thumbnail}" alt="" style="width:40px;height:40px;object-fit:contain;border-radius:4px;">`
+                        : `<span style="color:#ccc;font-size:1.3rem;" title="Kein Bild in DB">${
+                            r.category === 'irrelevant' ? '🚫' :
+                            r.category === 'grayzone'   ? '🔍' : '📦'
+                          }</span>`;
+                    const dbNameHtml = r.db_name
+                        ? (r.url
+                            ? `<a href="${r.url}" target="_blank" style="font-size:0.72rem;color:#888;display:block;">DB: ${r.db_name}</a>`
+                            : `<span style="font-size:0.72rem;color:#888;display:block;">DB: ${r.db_name}</span>`)
+                        : '';
+                    const nameHtml = `<strong>${r.name}</strong>${dbNameHtml}`;
+                    return `<tr style="${r.ok ? '' : 'background:#fff4f4;'}">
+                        <td style="padding:4px 8px;">${imgCell}</td>
+                        <td>${nameHtml}</td>
+                        <td><span style="font-size:0.75rem;color:#888;">${r.category}</span></td>
+                        <td style="font-weight:700;font-size:1rem;">${r.score >= 0 ? '+' : ''}${r.score}</td>
+                        <td><span style="color:${color};font-weight:600;">${r.label}</span></td>
+                        <td style="font-size:0.82rem;color:#888;">${expectStr}</td>
+                        <td>${statusIcon}</td>
+                    </tr>`;
+                }).join('');
+
+                document.getElementById('relevanceTestResults').style.display = 'block';
+            })
+            .catch(err => {
+                btn.disabled = false;
+                status.textContent = 'Fehler: ' + err.message;
+            });
+    };
+
+    // ── Amazon Beschreibungen nachladen ────────────────────────────
+    window.enrichAmazonDescriptions = function() {
+        const btn = document.getElementById('enrichAmazonBtn');
+        const status = document.getElementById('relevanceTestStatus');
+        const limit = parseInt(document.getElementById('enrichLimitInput').value, 10) || 20;
+        btn.disabled = true;
+        status.textContent = `Starte Anreicherung (max ${limit} Produkte)…`;
+
+        fetch('/api/enrich-amazon-descriptions/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({limit: limit, force: false}),
+        })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                if (data.error) {
+                    status.textContent = 'Fehler: ' + data.error;
+                    return;
+                }
+                const {updated, failed, total, results} = data;
+                status.textContent = '';
+                const summaryEl = document.getElementById('relevanceTestSummary');
+                summaryEl.innerHTML = `
+                    <span style="font-size:1rem;font-weight:700;">
+                        🔄 Anreicherung abgeschlossen:
+                        <span style="color:#28a745;">${updated} aktualisiert</span>
+                        ${failed ? '<span style="color:#dc3545;margin-left:0.5rem;">' + failed + ' fehlgeschlagen</span>' : ''}
+                        <span style="color:#888;margin-left:0.5rem;">von ${total} gesamt</span>
+                    </span>`;
+
+                const tbody = document.getElementById('relevanceTestBody');
+                tbody.innerHTML = (results || []).map(r => {
+                    const icon = r.success ? '✅' : '❌';
+                    const desc = r.description
+                        ? `<span style="font-size:0.75rem;color:#555;display:block;white-space:normal;">${r.description}</span>`
+                        : '<span style="font-size:0.75rem;color:#aaa;">keine Beschreibung gefunden</span>';
+                    return `<tr style="${r.success ? '' : 'background:#fff4f4;'}">
+                        <td colspan="2"><strong>${r.name}</strong><br><span style="font-size:0.72rem;color:#888;">ASIN: ${r.asin}</span></td>
+                        <td colspan="5">${desc}</td>
+                        <td>${icon}</td>
+                    </tr>`;
+                }).join('');
+
+                document.getElementById('relevanceTestResults').style.display = 'block';
+            })
+            .catch(err => {
+                btn.disabled = false;
+                status.textContent = 'Fehler: ' + err.message;
+            });
+    };
+
+    function getCookie(name) {
+        let v = null;
+        document.cookie.split(';').forEach(c => {
+            c = c.trim();
+            if (c.startsWith(name + '=')) v = decodeURIComponent(c.slice(name.length + 1));
+        });
+        return v;
+    }
 })();
 </script>
 {% endblock %}

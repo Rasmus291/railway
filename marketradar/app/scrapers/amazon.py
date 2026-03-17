@@ -45,6 +45,7 @@ class AmazonScraper(SerpApiBaseScraper):
                         "bought_last_month_raw": item.get("bought_last_month", ""),
                         "bsr": item.get("best_sellers_rank", item.get("global_rating", "")),
                         "bsr_categories": _extract_bsr_list(item.get("best_sellers_rank")),
+                        "description": item.get("snippet", item.get("description", "")),
                     },
                     raw_item=item,
                 )
@@ -70,7 +71,9 @@ class AmazonScraper(SerpApiBaseScraper):
         needs = [
             p for p in products
             if p.external_id and (
-                not p.seller_name or not p.extra_data.get("bsr_categories")
+                not p.seller_name
+                or not p.extra_data.get("bsr_categories")
+                or not p.extra_data.get("description")
             )
         ]
         if not needs:
@@ -106,6 +109,8 @@ class AmazonScraper(SerpApiBaseScraper):
                 p.extra_data["seller_from_detail"] = seller
                 if detail.get("bsr_categories"):
                     p.extra_data["bsr_categories"] = detail["bsr_categories"]
+                if detail.get("description"):
+                    p.extra_data["description"] = detail["description"]
                 logger.debug(
                     "Enriched ASIN %s → seller=%r, brand=%r, bsr_cats=%d",
                     p.external_id, seller, brand,
@@ -167,7 +172,17 @@ class AmazonScraper(SerpApiBaseScraper):
                 or []
             )
             bsr_categories = _extract_bsr_list(bsr_raw)
-            return {"brand": brand, "seller": seller, "bsr_categories": bsr_categories}
+            # Extract product description from feature bullets or description
+            description_parts = []
+            about_item = raw.get("about_item", []) or raw.get("feature_snippets", []) or raw.get("about_this_item", [])
+            if about_item and isinstance(about_item, list):
+                description_parts = [str(f) for f in about_item[:7]]  # first 7 bullets
+            if not description_parts:
+                desc = raw.get("description", "") or product_info.get("description", "")
+                if desc:
+                    description_parts = [str(desc)[:500]]
+            description = " ".join(description_parts)
+            return {"brand": brand, "seller": seller, "bsr_categories": bsr_categories, "description": description}
         except Exception as exc:
             logger.warning("Detail fetch failed for ASIN %s: %s", asin, exc)
             return None

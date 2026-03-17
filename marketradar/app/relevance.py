@@ -33,6 +33,7 @@ _TIER3_KEYWORDS: list[str] = [
     "orthomol", "juice plus", "fitline", "cellagon",
     "regulatpro", "lebenskraftpur",
     "sunday natural", "feel natural",
+    "dr. wolz", "dr.wolz", "drwolz",
 ]
 
 # ── Tier 2: Strong supplement indicators (+2 each) ──────────────────
@@ -41,6 +42,7 @@ _TIER3_KEYWORDS: list[str] = [
 _TIER2_KEYWORDS: list[str] = [
     # Supplement-Formen
     "nahrungsergänzung", "supplement", "multivitamin", "multimineral",
+    "komplex", "complex", "vitalkomplex",
     # Spezifische Inhaltsstoffe
     "vitamin d", "vitamin c", "vitamin b", "b12",
     "folsäure", "omega", "coenzym", "q10",
@@ -71,6 +73,10 @@ _TIER1_KEYWORDS: list[str] = [
     # Natur
     "superfood", "bio", "pflanzlich", "vegan", "natürlich",
     "kräuter", "heilpflanz",
+    # Description-Keywords für automatische Erkennung
+    "20 ml", "25 ml", "50 ml", "100 ml",
+    "sekundäre pflanzenstoffe", "zutaten", "wertvollen zutaten",
+    "tagesdosis", "tägliche dosis",
     # Marken (schwächere Signale)
     "kneipp", "metabolic",
 ]
@@ -132,16 +138,16 @@ _NON_LIQUID_PATTERN = re.compile(
 
 _SEHR_STRENG_CAP = 3  # max score for non-liquid products
 
-# ── Generic formulation terms — cap at STRENG threshold ─────────────
-# "Komplex/Complex" products are often broad blends and should not
-# be classified as direct LaVita competitors (Sehr streng).
+# ── Unit forms — cap at STRENG threshold ─────────────
+# Products in "Stück" (piece/unit) form are often broad assortments
+# and should not be classified as direct LaVita competitors (very liquid).
 
-_GENERIC_BLEND_FORMS: list[str] = [
+_UNIT_FORMS: list[str] = [
     "stück", "stueck",
 ]
 
-_GENERIC_BLEND_PATTERN = re.compile(
-    "|".join(re.escape(kw) for kw in _GENERIC_BLEND_FORMS), re.IGNORECASE,
+_UNIT_PATTERN = re.compile(
+    "|".join(re.escape(kw) for kw in _UNIT_FORMS), re.IGNORECASE,
 )
 
 # ── Non-product types — cap at SEHR_LOCKER level ────────────────────
@@ -163,7 +169,7 @@ _NON_PRODUCT_PATTERN = re.compile(
 _SEHR_LOCKER_CAP = -1  # max score for non-product items (books etc.)
 
 
-def score_product(name: str, category: str = "") -> int:
+def score_product(name: str, category: str = "", description: str = "") -> int:
     """Score a product's relevance to the LaVita competitive landscape.
 
     Returns an integer score:
@@ -174,8 +180,13 @@ def score_product(name: str, category: str = "") -> int:
 
     Tier 3 keywords add +3, Tier 2 add +2, Tier 1 add +1.
     Negative keywords subtract -2 each.
+    
+    Args:
+        name: Product name
+        category: Product category / form (e.g. "Flüssig / Konzentrat")
+        description: Scraped product description (e.g. from website)
     """
-    text = f"{name} {category}".strip()
+    text = f"{name} {category} {description}".strip()
     if not text:
         return 0
 
@@ -193,8 +204,8 @@ def score_product(name: str, category: str = "") -> int:
     if _NON_LIQUID_PATTERN.search(text):
         score = min(score, _SEHR_STRENG_CAP)
 
-    # Cap generic blend terms (Komplex/Complex): at most Streng
-    if _GENERIC_BLEND_PATTERN.search(text):
+    # Cap unit forms (Stück): at most Streng  
+    if _UNIT_PATTERN.search(text):
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap non-product types (books etc.): at most Sehr locker
@@ -229,14 +240,16 @@ def effective_score(product) -> int:
     """Return the effective relevance score for a product.
 
     Uses ``product.manual_relevance`` if set (maps to a fixed score),
-    otherwise falls back to automatic keyword scoring.
+    otherwise falls back to automatic keyword scoring (including description).
     """
     if product.manual_relevance:
         return MANUAL_RELEVANCE_SCORES.get(
             product.manual_relevance,
-            score_product(product.name, product.category),
+            score_product(product.name, product.category, 
+                         (product.extra_data or {}).get("description", "")),
         )
-    return score_product(product.name, product.category)
+    return score_product(product.name, product.category, 
+                        (product.extra_data or {}).get("description", ""))
 
 
 def relevance_label(name: str, category: str = "") -> str:

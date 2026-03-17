@@ -29,6 +29,9 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
             extra = {
                 "thumbnail": item.get("thumbnail", ""),
             }
+            snippet = item.get("snippet", "")
+            if snippet:
+                extra["description"] = snippet
             if is_ad:
                 extra["is_ad"] = True
 
@@ -42,7 +45,7 @@ class GoogleShoppingScraper(SerpApiBaseScraper):
                     currency=item.get("currency", "EUR"),
                     rating=_safe_float(item.get("rating")),
                     review_count=_safe_int(item.get("reviews")),
-                    category=item.get("snippet", ""),
+                    category=snippet,
                     rank=_safe_int(item.get("position")),
                     rank_category="Google Shopping (Ad)" if is_ad else "Google Shopping",
                     extra_data=extra,

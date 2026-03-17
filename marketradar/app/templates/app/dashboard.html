@@ -38,98 +38,50 @@
     <div id="qs-status" style="margin-top:1rem;"></div>
 </div>
 
-<!-- KPI Cards -->
-<div class="dashboard-grid" id="kpi-grid">
-    <div class="dashboard-card">
-        <h3>Aktive Plattformen</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-platforms">–</p>
-    </div>
-    <div class="dashboard-card">
-        <h3>Gesamte Produkte</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-products">–</p>
-    </div>
-    <div class="dashboard-card">
-        <h3>Scrape-Durchläufe</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-scrapes">–</p>
-    </div>
-    <div class="dashboard-card">
-        <h3>Ø Preis</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-avg-price">–</p>
-    </div>
-    <div class="dashboard-card">
-        <h3>Min / Max Preis</h3>
-        <p style="font-size:1.5rem;font-weight:600;" id="kpi-price-range">–</p>
-    </div>
-    <div class="dashboard-card">
-        <h3>Ø Bewertung</h3>
-        <p style="font-size:2rem;font-weight:700;color:var(--lavita-orange);" id="kpi-avg-rating">–</p>
-    </div>
-</div>
+<!-- ═══════════════════ DASHBOARD WIDGETS ═══════════════════ -->
+<h2 style="margin:2rem 0 1rem;">Markt-Updates</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:2rem;margin-bottom:2rem;">
 
-<!-- Platform Comparison -->
-<h2 style="margin-bottom:1rem;">Plattform-Vergleich</h2>
-<table class="rankings-table" id="comparison-table">
-    <thead>
-        <tr>
-            <th>Plattform</th>
-            <th>Produkte</th>
-            <th>Ø Preis</th>
-            <th>Ø Bewertung</th>
-        </tr>
-    </thead>
-    <tbody id="comparison-body">
-        <tr><td colspan="4" style="text-align:center;color:#888;">Lade Daten…</td></tr>
-    </tbody>
-</table>
+    <!-- Widget 1: Neue Konkurrenten -->
+    <div class="dashboard-card" style="padding:0;overflow:hidden;">
+        <div style="background:var(--lavita-blue);padding:0.9rem 1.2rem;display:flex;align-items:center;gap:0.6rem;">
+            <span style="font-size:1.2rem;">🆕</span>
+            <h3 style="color:#fff;margin:0;font-size:1rem;">Neue Konkurrenten</h3>
+            <span id="badge-new" style="margin-left:auto;background:rgba(255,255,255,0.25);color:#fff;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:10px;">…</span>
+        </div>
+        <div id="widget-new" style="padding:0.9rem 1.2rem;max-height:480px;overflow-y:auto;">
+            <p style="color:#aaa;font-size:0.85rem;">Lade…</p>
+        </div>
+    </div>
+
+    <!-- Widget 2: Rank-Bewegungen -->
+    <div class="dashboard-card" style="padding:0;overflow:hidden;">
+        <div style="background:#1565c0;padding:0.9rem 1.2rem;display:flex;align-items:center;gap:0.6rem;">
+            <span style="font-size:1.2rem;">📈</span>
+            <h3 style="color:#fff;margin:0;font-size:1rem;">Rank-Bewegungen</h3>
+        </div>
+        <div id="widget-rank" style="padding:0.9rem 1.2rem;max-height:480px;overflow-y:auto;">
+            <p style="color:#aaa;font-size:0.85rem;">Lade…</p>
+        </div>
+    </div>
+
+    <!-- Widget 3: Preis-Änderungen -->
+    <div class="dashboard-card" style="padding:0;overflow:hidden;">
+        <div style="background:#b45309;padding:0.9rem 1.2rem;display:flex;align-items:center;gap:0.6rem;">
+            <span style="font-size:1.2rem;">💰</span>
+            <h3 style="color:#fff;margin:0;font-size:1rem;">Preis-Änderungen</h3>
+        </div>
+        <div id="widget-price" style="padding:0.9rem 1.2rem;max-height:480px;overflow-y:auto;">
+            <p style="color:#aaa;font-size:0.85rem;">Lade…</p>
+        </div>
+    </div>
+
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (function() {
-    // Load KPIs
-    fetch('/api/kpis/')
-        .then(r => r.json())
-        .then(data => {
-            document.getElementById('kpi-platforms').textContent = data.total_platforms ?? data.total_competitors ?? '–';
-            document.getElementById('kpi-products').textContent = data.total_products ?? '–';
-            document.getElementById('kpi-scrapes').textContent = data.total_scrapes ?? '–';
-            document.getElementById('kpi-avg-price').textContent = data.avg_price != null
-                ? parseFloat(data.avg_price).toFixed(2) + ' €' : '–';
-            document.getElementById('kpi-price-range').textContent = data.min_price != null
-                ? parseFloat(data.min_price).toFixed(2) + ' € – ' + parseFloat(data.max_price).toFixed(2) + ' €'
-                : '–';
-            document.getElementById('kpi-avg-rating').textContent = data.avg_rating != null
-                ? '★ ' + parseFloat(data.avg_rating).toFixed(1) : '–';
-        })
-        .catch(() => {
-            document.getElementById('kpi-platforms').textContent = 'Fehler';
-        });
-
-    // Load comparison
-    fetch('/api/kpis/comparison/')
-        .then(r => r.json())
-        .then(rows => {
-            var tbody = document.getElementById('comparison-body');
-            if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888;">Keine Daten vorhanden</td></tr>';
-                return;
-            }
-            tbody.innerHTML = '';
-            rows.forEach(function(row) {
-                var tr = document.createElement('tr');
-                tr.innerHTML =
-                    '<td><strong>' + esc(row.name) + '</strong></td>' +
-                    '<td>' + (row.product_count ?? 0) + '</td>' +
-                    '<td>' + (row.avg_price != null ? parseFloat(row.avg_price).toFixed(2) + ' €' : '–') + '</td>' +
-                    '<td>' + (row.avg_rating != null ? '★ ' + parseFloat(row.avg_rating).toFixed(1) : '–') + '</td>';
-                tbody.appendChild(tr);
-            });
-        })
-        .catch(() => {
-            document.getElementById('comparison-body').innerHTML =
-                '<tr><td colspan="4" style="color:red;">Fehler beim Laden</td></tr>';
-        });
-
     function esc(s) {
         var d = document.createElement('div');
         d.textContent = s;
@@ -197,6 +149,120 @@
         var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
         return v ? decodeURIComponent(v[2]) : '';
     }
+
+    // ── Widget helpers ──────────────────────────────────────────────
+    function platBadge(name) {
+        var n = (name || '').toLowerCase();
+        var bg = n.includes('amazon') ? '#ff9900' : n.includes('google') ? '#4285f4' : n.includes('ebay') ? '#e53238' : '#888';
+        var fg = n.includes('amazon') ? '#111' : '#fff';
+        return '<span style="background:' + bg + ';color:' + fg + ';font-size:0.68rem;font-weight:700;padding:1px 7px;border-radius:8px;margin-left:4px;">' + esc(name) + '</span>';
+    }
+
+    function productRow(p, extraHtml) {
+        var fallback = 'this.onerror=null;this.style.display="none";this.nextSibling.style.display="flex";';
+        var img = p.thumbnail
+            ? '<img src="' + esc(p.thumbnail) + '" style="width:52px;height:52px;object-fit:contain;border-radius:6px;flex-shrink:0;" onerror="' + fallback + '">'
+              + '<span style="width:52px;height:52px;display:none;align-items:center;justify-content:center;background:#f0f0f0;border-radius:6px;flex-shrink:0;font-size:1.5rem;">📦</span>'
+            : '<span style="width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:#f0f0f0;border-radius:6px;flex-shrink:0;font-size:1.5rem;">📦</span>';
+        var nameHtml = p.url
+            ? '<a href="' + esc(p.url) + '" target="_blank" style="font-weight:600;color:var(--lavita-blue);text-decoration:none;font-size:0.82rem;line-height:1.3;">' + esc(p.name) + '</a>'
+            : '<span style="font-weight:600;font-size:0.82rem;">' + esc(p.name) + '</span>';
+        return '<div style="display:flex;gap:0.7rem;align-items:flex-start;padding:0.55rem 0;border-bottom:1px solid #f0f0f0;">'
+            + img
+            + '<div style="min-width:0;flex:1;">'
+            + nameHtml
+            + platBadge(p.platform)
+            + extraHtml
+            + '</div></div>';
+    }
+
+    // ── Widget 1: Neue Konkurrenten ─────────────────────────────────
+    fetch('/api/dashboard/new-competitors/?days=3&limit=10&relevance_min=1')
+        .then(r => r.json())
+        .then(data => {
+            var el = document.getElementById('widget-new');
+            document.getElementById('badge-new').textContent = data.count;
+            if (!data.results.length) {
+                el.innerHTML = '<p style="color:#888;font-size:0.85rem;">Keine neuen relevanten Produkte in den letzten 7 Tagen.</p>';
+                return;
+            }
+            el.innerHTML = data.results.map(p => {
+                var priceHtml = p.price != null
+                    ? '<span style="font-size:0.75rem;color:#555;margin-top:2px;display:block;">' + p.price.toFixed(2) + ' €'
+                      + (p.rating ? ' · ★ ' + p.rating.toFixed(1) : '') + '</span>'
+                    : '';
+                return productRow(p, priceHtml);
+            }).join('');
+        })
+        .catch(() => {
+            document.getElementById('widget-new').innerHTML = '<p style="color:#dc3545;font-size:0.85rem;">Fehler beim Laden</p>';
+        });
+
+    // ── Widget 2: Rank-Bewegungen ────────────────────────────────────
+    fetch('/api/dashboard/rank-movers/?days=7&limit=5&relevance_min=1&min_delta=5')
+        .then(r => r.json())
+        .then(data => {
+            var el = document.getElementById('widget-rank');
+            var html = '';
+            if (data.climbers.length) {
+                html += '<p style="font-size:0.72rem;font-weight:700;color:#28a745;text-transform:uppercase;letter-spacing:.5px;margin:0.3rem 0 0.1rem;">▲ Aufsteiger</p>';
+                html += data.climbers.map(p => {
+                    var delta = Math.abs(p.rank_delta);
+                    var info = '<span style="font-size:0.73rem;color:#666;display:block;margin-top:2px;">Keyword: ' + esc(p.keyword || '–') + '</span>'
+                        + '<span style="font-size:0.73rem;color:#28a745;display:block;margin-top:2px;">▲ +' + delta + ' Plätze (von #' + p.rank_previous + ' auf #' + p.rank + ')</span>';
+                    return productRow(p, info);
+                }).join('');
+            }
+            if (data.fallers.length) {
+                html += '<p style="font-size:0.72rem;font-weight:700;color:#dc3545;text-transform:uppercase;letter-spacing:.5px;margin:0.6rem 0 0.1rem;">▼ Absteiger</p>';
+                html += data.fallers.map(p => {
+                    var delta = p.rank_delta;
+                    var info = '<span style="font-size:0.73rem;color:#666;display:block;margin-top:2px;">Keyword: ' + esc(p.keyword || '–') + '</span>'
+                        + '<span style="font-size:0.73rem;color:#dc3545;display:block;margin-top:2px;">▼ −' + delta + ' Plätze (von #' + p.rank_previous + ' auf #' + p.rank + ')</span>';
+                    return productRow(p, info);
+                }).join('');
+            }
+            if (!html) html = '<p style="color:#888;font-size:0.85rem;">Keine Rank-Änderungen in den letzten 7 Tagen.</p>';
+            el.innerHTML = html;
+        })
+        .catch(() => {
+            document.getElementById('widget-rank').innerHTML = '<p style="color:#dc3545;font-size:0.85rem;">Fehler beim Laden</p>';
+        });
+
+    // ── Widget 3: Preis-Änderungen ──────────────────────────────────
+    fetch('/api/dashboard/price-movers/?days=7&limit=5&relevance_min=1&min_pct=15')
+        .then(r => r.json())
+        .then(data => {
+            var el = document.getElementById('widget-price');
+            var html = '';
+            if (data.increases.length) {
+                html += '<p style="font-size:0.72rem;font-weight:700;color:#dc3545;text-transform:uppercase;letter-spacing:.5px;margin:0.3rem 0 0.1rem;">▲ Teurer geworden</p>';
+                html += data.increases.map(p => {
+                    var pct = p.price_delta_pct != null ? ' (+' + p.price_delta_pct + '%)' : '';
+                    var info = '<span style="font-size:0.73rem;color:#dc3545;display:block;margin-top:2px;">'
+                        + (p.price_previous ? p.price_previous.toFixed(2) + ' €' : '?')
+                        + ' → <strong>' + (p.price ? p.price.toFixed(2) + ' €' : '?') + '</strong>'
+                        + pct + '</span>';
+                    return productRow(p, info);
+                }).join('');
+            }
+            if (data.decreases.length) {
+                html += '<p style="font-size:0.72rem;font-weight:700;color:#28a745;text-transform:uppercase;letter-spacing:.5px;margin:0.6rem 0 0.1rem;">▼ Günstiger geworden</p>';
+                html += data.decreases.map(p => {
+                    var pct = p.price_delta_pct != null ? ' (' + p.price_delta_pct + '%)' : '';
+                    var info = '<span style="font-size:0.73rem;color:#28a745;display:block;margin-top:2px;">'
+                        + (p.price_previous ? p.price_previous.toFixed(2) + ' €' : '?')
+                        + ' → <strong>' + (p.price ? p.price.toFixed(2) + ' €' : '?') + '</strong>'
+                        + pct + '</span>';
+                    return productRow(p, info);
+                }).join('');
+            }
+            if (!html) html = '<p style="color:#888;font-size:0.85rem;">Keine Preisänderungen in den letzten 7 Tagen.</p>';
+            el.innerHTML = html;
+        })
+        .catch(() => {
+            document.getElementById('widget-price').innerHTML = '<p style="color:#dc3545;font-size:0.85rem;">Fehler beim Laden</p>';
+        });
 })();
 </script>
 {% endblock %}
