@@ -464,6 +464,16 @@
                 <option value="-variant_count">Meiste Varianten</option>
             </select>
         </div>
+        <div class="filter-chip" id="chip-relevance">
+            <select id="filterRelevance">
+                <option value="">Keine Relevanzfilter</option>
+                <option value="-1">Sehr locker</option>
+                <option value="0">Locker</option>
+                <option value="1" selected>Normal</option>
+                <option value="3">Streng</option>
+                <option value="4">Sehr streng</option>
+            </select>
+        </div>
     </div>
 </div>
 
@@ -531,6 +541,7 @@
 
     const $platform   = document.getElementById('filterPlatform');
     const $sort       = document.getElementById('filterSort');
+    const $relevance  = document.getElementById('filterRelevance');
 
     // ── Stats ──
     const $statTotal     = document.getElementById('statTotal');
@@ -673,7 +684,7 @@
         if (search)             params.set('search', search);
         if ($platform.value)    params.set('platform', $platform.value);
         if ($sort.value)        params.set('ordering', $sort.value);
-        // Note: brand, category, relevance filters not used in groups API
+        if ($relevance.value !== '') params.set('relevance_min', $relevance.value);
 
         try {
             const resp = await fetch(`${API_BASE}?${params}`);
@@ -758,7 +769,7 @@
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => loadProducts(1), 350);
     });
-    [$platform, $sort].forEach(el => {
+    [$platform, $sort, $relevance].forEach(el => {
         el.addEventListener('change', () => loadProducts(1));
     });
 

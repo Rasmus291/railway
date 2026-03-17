@@ -1027,6 +1027,30 @@ def product_groups_list(request):
     if search:
         qs = qs.filter(name__icontains=search)
 
+    # Optional relevance_min filter
+    rel_min = request.query_params.get("relevance_min", "").strip()
+    if rel_min:
+        try:
+            from marketradar.app.relevance import score_product, MANUAL_RELEVANCE_SCORES
+            threshold = int(rel_min)
+            matching_ids = [
+                p.id for p in Product.objects
+                    .filter(canonical_id__in=qs.values_list("canonical_id", flat=True).distinct())
+                    .only("id", "name", "category", "manual_relevance", "extra_data", "canonical_id")
+                if (MANUAL_RELEVANCE_SCORES.get(p.manual_relevance)
+                    if p.manual_relevance
+                    else score_product(p.name, p.category or "",
+                        (p.extra_data or {}).get("description", ""))) >= threshold
+            ]
+            # Keep only canonical_ids where at least one product matches
+            relevant_cids = set(
+                Product.objects.filter(id__in=matching_ids)
+                    .values_list("canonical_id", flat=True)
+            )
+            qs = qs.filter(canonical_id__in=relevant_cids)
+        except (ValueError, Exception):
+            pass
+
     # Build groups dict
     groups: dict[str, dict] = {}
     for p in qs:
