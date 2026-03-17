@@ -52,8 +52,8 @@ MATCH_WEIGHTS = {
 
 # Score thresholds for linking decisions.
 SCORE_THRESHOLDS = {
-    "auto_match": 0.46,   # ≥ this → automatically assign same canonical_id
-    "likely":     0.35,   # ≥ this → flag as probable match (future use)
+    "auto_match": 0.75,   # ≥ this → automatically assign same canonical_id
+    "likely":     0.50,   # ≥ this → flag as probable match (future use)
 }
 
 # Price tolerance: products with prices within ±15% are considered similar.
@@ -326,9 +326,18 @@ def _score_name(name_a: str, name_b: str) -> float:
     # Distinctive word overlap: how many brand/unique words do they share?
     from marketradar.app.shared.word_classifier import distinctive_word_overlap
     dw_overlap = distinctive_word_overlap(name_a, name_b)
-    # Blend: if distinctive words overlap strongly, boost the score
+    # Boost only when base names are already highly similar (≥ 0.93).
+    # This prevents brand-only overlaps from inflating the score for
+    # different-formula products, e.g. "Rotbäckchen Immun Formel" ≠
+    # "Rotbäckchen Vitaminformel" share only the brand as distinctive word.
     if dw_overlap > 0:
-        ratio = max(ratio, dw_overlap)
+        if core_a and core_b:
+            core_sim = SequenceMatcher(None, core_a, core_b).ratio()
+            if core_sim >= 0.93:  # base names nearly identical → allow boost
+                ratio = max(ratio, dw_overlap)
+            # else: dw_overlap in brand-only territory, do NOT boost
+        else:
+            ratio = max(ratio, dw_overlap)  # no core names available → allow boost
 
     if ratio < NAME_SIMILARITY_MIN:
         return 0.0
