@@ -237,8 +237,13 @@
         <div>
           <div class="profile-title" id="pg-base-name">—</div>
           <div style="margin-top:0.6rem" id="pg-platform-badges"></div>
-          <div style="margin-top:0.4rem">
+          <div style="margin-top:0.4rem;display:flex;align-items:center;gap:0.5rem;">
             <span class="pbadge pbadge-canonical" id="pg-canonical-id">—</span>
+            <select id="pg-watchlist-select" style="display:none;font-size:0.8rem;padding:2px 6px;border-radius:4px;border:1px solid #ccc;cursor:pointer;">
+                <option value="">Watchlist…</option>
+            </select>
+            <button id="pg-watchlist-create" style="display:none;background:var(--lavita-blue,#0d6efd);border:none;color:#fff;cursor:pointer;font-size:0.75rem;padding:3px 6px;border-radius:4px;" title="Neue Watchlist">＋</button>
+            <button id="pg-watchlist-btn" style="display:none;background:none;border:1.5px solid #28a745;color:#28a745;cursor:pointer;font-size:0.85rem;padding:3px 10px;border-radius:4px;white-space:nowrap;transition:all 0.15s;">👁 add to watchlist</button>
           </div>
         </div>
       </div>
@@ -378,6 +383,51 @@
                 actionsEl.innerHTML += `<a href="/product/${bp.product_id}/" class="btn btn-sm btn-outline-secondary" style="font-size:0.8rem;padding:4px 12px">Einzelprofil</a>`;
             }
             document.getElementById("pg-base-product").style.display = "";
+
+            // Show watchlist controls for the base product
+            const wBtn = document.getElementById("pg-watchlist-btn");
+            const wSel = document.getElementById("pg-watchlist-select");
+            const wCreate = document.getElementById("pg-watchlist-create");
+            wBtn.setAttribute("data-product-id", bp.product_id);
+            wBtn.style.display = "";
+            wSel.style.display = "";
+            wCreate.style.display = "";
+
+            // Load watchlists dropdown
+            fetch("/api/watchlists/").then(r => r.json()).then(wls => {
+                wls.forEach(function(w) {
+                    var opt = document.createElement("option");
+                    opt.value = w.id;
+                    opt.textContent = w.name;
+                    wSel.appendChild(opt);
+                });
+                if (wls.length === 1) wSel.value = wls[0].id;
+            }).catch(() => {});
+
+            // Create watchlist inline
+            wCreate.addEventListener("click", function() {
+                var name = prompt("Name der neuen Watchlist:");
+                if (!name || !name.trim()) return;
+                fetch("/api/watchlists/create/", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json", "X-CSRFToken": getCookie("csrftoken")},
+                    body: JSON.stringify({name: name.trim()})
+                }).then(r => r.json()).then(function(wl) {
+                    var opt = document.createElement("option");
+                    opt.value = wl.id;
+                    opt.textContent = wl.name;
+                    wSel.appendChild(opt);
+                    wSel.value = wl.id;
+                });
+            });
+
+            fetch("/api/watchlist/ids/").then(r => r.json()).then(w => {
+                if ((w.product_ids || []).includes(bp.product_id)) {
+                    wBtn.style.border = '1.5px solid #dc3545';
+                    wBtn.style.color = '#dc3545';
+                    wBtn.innerHTML = '👁 remove from watchlist';
+                }
+            }).catch(() => {});
         }
 
         const pr = data.price_range || {};
@@ -449,6 +499,37 @@
         .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || "Fehler")))
         .then(data => render(data))
         .catch(err => showError(typeof err === "string" ? err : "Unbekannter Fehler"));
+
+    // Watchlist toggle
+    function getCookie(name) {
+        var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
+        return v ? decodeURIComponent(v[2]) : '';
+    }
+    document.getElementById("pg-watchlist-btn").addEventListener("click", function() {
+        var btn = this;
+        var pid = parseInt(btn.getAttribute("data-product-id"));
+        if (!pid) return;
+        var wlId = document.getElementById("pg-watchlist-select").value;
+        if (!wlId) {
+            alert("Bitte zuerst eine Watchlist auswählen oder eine neue erstellen.");
+            return;
+        }
+        fetch("/api/watchlist/toggle/", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-CSRFToken": getCookie("csrftoken")},
+            body: JSON.stringify({product_id: pid, watchlist_id: wlId})
+        }).then(r => r.json()).then(function(d) {
+            if (d.on_watchlist) {
+                btn.style.border = '1.5px solid #dc3545';
+                btn.style.color = '#dc3545';
+                btn.innerHTML = '👁 remove from watchlist';
+            } else {
+                btn.style.border = '1.5px solid #28a745';
+                btn.style.color = '#28a745';
+                btn.innerHTML = '👁 add to watchlist';
+            }
+        });
+    });
 })();
 </script>
 {% endblock %}

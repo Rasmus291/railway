@@ -664,6 +664,145 @@ def firecrawl_account(request):
 
 
 # ------------------------------------------------------------------
+# Watchlists (named collections)
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def watchlists_list(request):
+    """Return all watchlists with entry counts."""
+    from marketradar.app.models import Watchlist
+
+    wls = Watchlist.objects.annotate(
+        entry_count=Count("entries")
+    ).order_by("name")
+    data = [
+        {"id": w.id, "name": w.name, "entry_count": w.entry_count, "created_at": w.created_at}
+        for w in wls
+    ]
+    return Response(data)
+
+
+@api_view(["POST"])
+def watchlist_create(request):
+    """Create a new named watchlist. POST {"name": "My List"}"""
+    from marketradar.app.models import Watchlist
+
+    name = (request.data.get("name") or "").strip()
+    if not name:
+        return Response({"error": "name is required."}, status=status.HTTP_400_BAD_REQUEST)
+    wl = Watchlist.objects.create(name=name)
+    return Response({"id": wl.id, "name": wl.name, "created_at": wl.created_at}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def watchlist_delete(request):
+    """Delete a watchlist. POST {"watchlist_id": 1}"""
+    from marketradar.app.models import Watchlist
+
+    wl_id = request.data.get("watchlist_id")
+    if not wl_id:
+        return Response({"error": "watchlist_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        wl = Watchlist.objects.get(pk=wl_id)
+    except Watchlist.DoesNotExist:
+        return Response({"error": "Watchlist not found."}, status=status.HTTP_404_NOT_FOUND)
+    wl.delete()
+    return Response({"deleted": True})
+
+
+# ------------------------------------------------------------------
+# Watchlist entries
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def watchlist_list(request):
+    """Return all watchlist entries with product details.
+    Optional query param: ?watchlist_id=X to filter by watchlist."""
+    from marketradar.app.models import WatchlistEntry
+
+    entries = (
+        WatchlistEntry.objects
+        .select_related("product", "product__platform", "watchlist")
+        .order_by("-added_at")
+    )
+
+    wl_id = request.query_params.get("watchlist_id")
+    if wl_id:
+        entries = entries.filter(watchlist_id=wl_id)
+
+    data = []
+    for entry in entries:
+        p = entry.product
+        data.append({
+            "id": entry.id,
+            "product_id": p.id,
+            "watchlist_id": entry.watchlist_id,
+            "watchlist_name": entry.watchlist.name if entry.watchlist else None,
+            "name": p.name,
+            "url": p.url,
+            "platform_name": p.platform.name if p.platform else "",
+            "price": float(p.price) if p.price is not None else None,
+            "currency": p.currency,
+            "rating": float(p.rating) if p.rating is not None else None,
+            "review_count": p.review_count,
+            "thumbnail": (p.extra_data or {}).get("thumbnail", ""),
+            "added_at": entry.added_at,
+        })
+
+    return Response(data)
+
+
+@api_view(["POST"])
+def watchlist_toggle(request):
+    """Add or remove a product from a watchlist.
+
+    POST /api/watchlist/toggle/  {"product_id": 42, "watchlist_id": 1}
+    Returns: {"on_watchlist": true/false}
+    """
+    from marketradar.app.models import Watchlist, WatchlistEntry
+
+    product_id = request.data.get("product_id")
+    watchlist_id = request.data.get("watchlist_id")
+    if not product_id:
+        return Response({"error": "product_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not watchlist_id:
+        return Response({"error": "watchlist_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        product = Product.objects.get(pk=product_id)
+    except Product.DoesNotExist:
+        return Response({"error": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        watchlist = Watchlist.objects.get(pk=watchlist_id)
+    except Watchlist.DoesNotExist:
+        return Response({"error": "Watchlist not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    entry = WatchlistEntry.objects.filter(watchlist=watchlist, product=product).first()
+    if entry:
+        entry.delete()
+        return Response({"on_watchlist": False, "product_id": product.id, "watchlist_id": watchlist.id})
+    else:
+        WatchlistEntry.objects.create(watchlist=watchlist, product=product)
+        return Response({"on_watchlist": True, "product_id": product.id, "watchlist_id": watchlist.id}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+def watchlist_ids(request):
+    """Return a set of product IDs on a watchlist (lightweight).
+    Optional query param: ?watchlist_id=X. Without it, returns IDs across all watchlists."""
+    from marketradar.app.models import WatchlistEntry
+
+    qs = WatchlistEntry.objects.all()
+    wl_id = request.query_params.get("watchlist_id")
+    if wl_id:
+        qs = qs.filter(watchlist_id=wl_id)
+
+    ids = list(qs.values_list("product_id", flat=True))
+    return Response({"product_ids": ids})
+
+
+# ------------------------------------------------------------------
 # quick_scrape  (URL + keyword → firecrawl_site, auto-platform)
 # ------------------------------------------------------------------
 

@@ -25,6 +25,12 @@ from .views import (
     dashboard_new_competitors,
     dashboard_rank_movers,
     dashboard_price_movers,
+    watchlists_list,
+    watchlist_create,
+    watchlist_delete,
+    watchlist_list,
+    watchlist_toggle,
+    watchlist_ids,
 )
 
 router = DefaultRouter()
@@ -54,4 +60,10 @@ urlpatterns = [
     path("dashboard/new-competitors/", dashboard_new_competitors, name="dashboard-new-competitors"),
     path("dashboard/rank-movers/", dashboard_rank_movers, name="dashboard-rank-movers"),
     path("dashboard/price-movers/", dashboard_price_movers, name="dashboard-price-movers"),
+    path("watchlists/", watchlists_list, name="watchlists-list"),
+    path("watchlists/create/", watchlist_create, name="watchlist-create"),
+    path("watchlists/delete/", watchlist_delete, name="watchlist-delete"),
+    path("watchlist/", watchlist_list, name="watchlist-list"),
+    path("watchlist/toggle/", watchlist_toggle, name="watchlist-toggle"),
+    path("watchlist/ids/", watchlist_ids, name="watchlist-ids"),
 ]
