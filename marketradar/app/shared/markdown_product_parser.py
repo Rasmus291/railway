@@ -231,18 +231,24 @@ def merge_products_with_urls(
 ) -> list[dict]:
     """Merge product data (from image blocks) with URLs (from links).
 
-    Three-stage fuzzy matching:
+    Four-stage fuzzy matching:
 
     1. Exact prefix (first 50 chars, lowercased)
     2. Substring (40-char prefix in either direction)
     3. Word-set overlap (≥3 significant words)
-
-    Unmatched URLs are appended as URL-only products.
+    4. URL-slug matching (normalised name vs URL path slug)
     """
     link_words: dict[str, set[str]] = {}
     for link_key in url_map:
         words = set(re.split(r'[\s\-–,]+', link_key)) - _STOPWORDS
         link_words[link_key] = words
+
+    # Build URL-slug index for Stage 4
+    url_slugs: dict[str, str] = {}  # slug → url
+    for link_url in url_map.values():
+        slug = _url_to_slug(link_url)
+        if slug:
+            url_slugs[slug] = link_url
 
     used_urls: set[str] = set()
     merged: list[dict] = []
@@ -278,18 +284,166 @@ def merge_products_with_urls(
             if best_url:
                 url = best_url
 
+        # Stage 4: URL-slug matching
+        if not url:
+            name_slug = _name_to_slug(name)
+            if len(name_slug) >= 10:
+                best_match_len = 0
+                best_slug_url = None
+                for slug, slug_url in url_slugs.items():
+                    if slug_url in used_urls:
+                        continue
+                    # Compare first 30 chars of normalised slugs
+                    prefix_len = min(30, len(name_slug), len(slug))
+                    if name_slug[:prefix_len] == slug[:prefix_len]:
+                        if prefix_len > best_match_len:
+                            best_match_len = prefix_len
+                            best_slug_url = slug_url
+                if best_slug_url:
+                    url = best_slug_url
+
         if url:
             item['url'] = url
             used_urls.add(url)
         merged.append(item)
 
-    # Append URL-only products not matched
-    for link_key, link_url in url_map.items():
-        if link_url not in used_urls:
-            merged.append({'name': link_key, 'url': link_url})
-            used_urls.add(link_url)
-
     return merged
+
+
+# HTML image extraction patterns
+_HTML_IMG_SRC_RE = re.compile(
+    r'<img[^>]+?(?:data-src|data-srcset|srcset)=["\']([^"\'>]+)["\']',
+    re.IGNORECASE,
+)
+_HTML_IMG_ALT_RE = re.compile(
+    r'<img[^>]+?alt=["\']([^"\'>]*)["\']',
+    re.IGNORECASE,
+)
+_HTML_IMG_FULL_RE = re.compile(
+    r'<img([^>]+)>',
+    re.IGNORECASE,
+)
+
+# Known placeholder image patterns to filter out
+_PLACEHOLDER_PATTERNS = (
+    'platzhalter',
+    'placeholder',
+    'no-image',
+    'noimage',
+    'default-image',
+    'missing',
+    'blank.gif',
+    'pixel.gif',
+    'spacer.gif',
+)
+
+
+def extract_images_from_html(
+    html: str,
+    image_domain: str = '',
+) -> dict[str, str]:
+    """Extract product images from HTML ``data-src``/``srcset`` attributes.
+
+    Returns a dict mapping lowercased alt-text prefix (50 chars) to image URL.
+    Filters out known placeholder images.
+    """
+    images: dict[str, str] = {}
+    for img_tag in _HTML_IMG_FULL_RE.finditer(html):
+        attrs = img_tag.group(1)
+
+        # Get alt text
+        alt_m = re.search(r'alt=["\']([^"\'>]*)["\']', attrs, re.IGNORECASE)
+        alt = alt_m.group(1).strip() if alt_m else ''
+        if not alt or len(alt) < 3:
+            continue
+
+        # Try data-src, data-srcset, srcset (prefer over src)
+        img_url = ''
+        for attr in ('data-src', 'data-srcset', 'srcset'):
+            m = re.search(
+                rf'{attr}=["\']([^"\'>]+)["\']', attrs, re.IGNORECASE,
+            )
+            if m:
+                raw = m.group(1).strip()
+                # srcset may have multiple URLs; take the first
+                img_url = raw.split(',')[0].split()[0].strip()
+                break
+
+        # Fall back to src if no data-src found
+        if not img_url:
+            m = re.search(r'\bsrc=["\']([^"\'>]+)["\']', attrs, re.IGNORECASE)
+            if m:
+                img_url = m.group(1).strip()
+
+        if not img_url:
+            continue
+
+        # Filter out placeholders
+        url_lower = img_url.lower()
+        if any(p in url_lower for p in _PLACEHOLDER_PATTERNS):
+            continue
+
+        # Filter by domain if specified
+        if image_domain and image_domain not in img_url:
+            continue
+
+        key = alt[:50].lower()
+        if key not in images:
+            images[key] = img_url
+
+    return images
+
+
+def is_placeholder_image(url: str) -> bool:
+    """Return True if the URL is a known placeholder/dummy image."""
+    if not url:
+        return True
+    url_lower = url.lower()
+    return any(p in url_lower for p in _PLACEHOLDER_PATTERNS)
+
+
+# HTML link patterns for product URL extraction
+_HTML_LINK_RE = re.compile(
+    r'<a\s[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
+_HTML_TAG_RE = re.compile(r'<[^>]+>')
+_HTML_ENTITY_RE = re.compile(r'&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);')
+
+
+def extract_product_urls_from_html(
+    html: str,
+    domain: str = '',
+    product_url_regex: str | None = None,
+) -> dict[str, str]:
+    """Extract product URLs from HTML ``<a href>`` tags.
+
+    Extracts the link text (visible name) and href, filtering for
+    product URLs. Returns a dict mapping lowercased name prefix (50 chars)
+    to product URL.
+    """
+    url_map: dict[str, str] = {}
+    for m in _HTML_LINK_RE.finditer(html):
+        href = m.group(1).strip()
+        inner_html = m.group(2).strip()
+
+        if not _is_product_url(href, domain, product_url_regex):
+            continue
+
+        # Strip HTML tags from inner content to get plain text name
+        name = _HTML_TAG_RE.sub('', inner_html).strip()
+        name = _HTML_ENTITY_RE.sub(' ', name).strip()
+        # Collapse whitespace
+        name = re.sub(r'\s+', ' ', name).strip()
+
+        if not name or len(name) < 3:
+            continue
+
+        key = name[:50].lower()
+        if key not in url_map:
+            url_map[key] = href
+
+    return url_map
 
 
 def scrape_page_markdown(
@@ -297,7 +451,8 @@ def scrape_page_markdown(
     url: str,
     actions: list[dict] | None = None,
     timeout: int = 60000,
-) -> str:
+    include_html: bool = False,
+):
     """Fetch page markdown via Firecrawl.
 
     Args:
@@ -305,12 +460,18 @@ def scrape_page_markdown(
         url: Page URL.
         actions: Optional JS actions (wait, scroll) for dynamic pages.
         timeout: Request timeout in milliseconds.
+        include_html: If ``True``, also return HTML content.
 
     Returns:
-        Markdown string (empty on failure).
+        Markdown string (empty on failure), or ``(markdown, html)`` tuple
+        when *include_html* is ``True``.
     """
+    formats = ['markdown']
+    if include_html:
+        formats.append('html')
+
     params: dict = {
-        'formats': ['markdown'],
+        'formats': formats,
         'timeout': timeout,
     }
     if actions:
@@ -319,10 +480,18 @@ def scrape_page_markdown(
     try:
         result = app.scrape_url(url, params=params)
         if isinstance(result, dict):
-            return result.get('markdown', '')
-        return getattr(result, 'markdown', '') or ''
+            md = result.get('markdown', '')
+            if include_html:
+                return md, result.get('html', '')
+            return md
+        md = getattr(result, 'markdown', '') or ''
+        if include_html:
+            return md, getattr(result, 'html', '') or ''
+        return md
     except Exception as exc:
         logger.warning("Firecrawl scrape failed for %s: %s", url, exc)
+        if include_html:
+            return '', ''
         return ''
 
 
@@ -359,6 +528,37 @@ def _is_product_url(
         return False
 
     return True
+
+
+_UMLAUT_MAP = str.maketrans({
+    'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss',
+    'Ä': 'ae', 'Ö': 'oe', 'Ü': 'ue',
+    'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
+    'á': 'a', 'à': 'a', 'â': 'a',
+    'ó': 'o', 'ò': 'o', 'ô': 'o',
+    'ú': 'u', 'ù': 'u', 'û': 'u',
+    'í': 'i', 'ì': 'i', 'î': 'i',
+    '®': '', '™': '', '©': '', '–': '-', '—': '-',
+})
+
+
+def _name_to_slug(name: str) -> str:
+    """Normalise a product name to a URL-slug-like string."""
+    s = name.lower().translate(_UMLAUT_MAP)
+    s = re.sub(r'[^a-z0-9]+', '-', s).strip('-')
+    return s
+
+
+def _url_to_slug(url: str) -> str:
+    """Extract the product-slug portion from a URL path."""
+    parsed = urlparse(url)
+    path = parsed.path.strip('/')
+    # Take the last meaningful segment (e.g. after /p/)
+    parts = path.split('/')
+    slug = parts[-1] if parts else ''
+    # Remove trailing hash/query artefacts
+    slug = slug.split('?')[0].split('#')[0].strip('-')
+    return slug
 
 
 def _extract_nearby_data(

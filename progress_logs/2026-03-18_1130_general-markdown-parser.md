@@ -111,3 +111,22 @@ Die Basisklasse stellt automatisch bereit:
 - `_parse_extract_result()` in shop_apotheke.py, rewe.py, firecrawl_search.py
 - Private Parse/Merge-Methoden in otto.py (`_parse_image_blocks`, `_parse_link_urls`, `_merge_js_and_urls`, `_get_markdown`)
 - Eigene Regex-Patterns in otto.py (`_IMG_BLOCK_RE`, `_PRICE_RE`, `_REVIEW_COUNT_RE`, `_LINK_RE`)
+
+---
+
+## Fix: Bilder + Merge-Qualität
+
+### Problem 1: Platzhalter-Bilder statt echten Produktbildern
+Otto lazy-loaded Produktbilder — Firecrawl erfasst im Markdown nur den Platzhalter
+`lh_platzhalter_ohne_abbildung`. Fix:
+- `scrape_page_markdown()` um `include_html=True` erweitert
+- `extract_images_from_html()` extrahiert `data-src`/`data-srcset` Attribute
+- `is_placeholder_image()` filtert bekannte Platzhalter-URLs
+- Otto-Scraper ersetzt Platzhalter durch echte Bild-URLs aus dem HTML
+
+### Problem 2: 151 statt 120 Produkte (51 ohne Preis)
+Ursache: Ungematchte URLs wurden als eigene Produkte ohne Preisdaten angehängt.
+Fix:
+- `merge_products_with_urls()` hängt URL-only-Produkte NICHT mehr an
+- **Stufe 4: URL-Slug-Matching** hinzugefügt (Umlaut→ASCII, Sonderzeichen→Bindestriche)
+- Test: 6/6 zuvor unmatchbare Produkte werden korrekt zugeordnet

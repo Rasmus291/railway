@@ -11,6 +11,10 @@ class RawScrapeData(models.Model):
     )
     external_id = models.CharField(max_length=255)
     raw_data = models.JSONField()
+    raw_markdown = models.TextField(
+        blank=True, default="",
+        help_text="Raw Firecrawl markdown before parsing (empty for API-based scrapers).",
+    )
     scraped_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

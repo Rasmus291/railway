@@ -157,11 +157,12 @@ def trigger_scrape(request):
 
     # Stage 1: Persist raw data
     for p in all_products:
-        if p.raw_item:
+        if p.raw_item or p.raw_markdown:
             RawScrapeData.objects.create(
                 scrape_result=sr,
                 external_id=p.external_id,
-                raw_data=p.raw_item,
+                raw_data=p.raw_item or {},
+                raw_markdown=p.raw_markdown,
             )
 
     # Stage 2: Upsert products + create snapshots
@@ -181,11 +182,19 @@ def trigger_scrape(request):
                 kw_first_seen[variant] = now_iso
         extra["keyword_first_seen"] = kw_first_seen
 
+        # Preserve existing thumbnail if new scrape has none
+        new_thumb = extra.get("thumbnail", "")
+        existing = Product.objects.filter(
+            platform=platform, external_id=p.external_id,
+        ).values_list("extra_data", flat=True).first()
+        if existing and not new_thumb:
+            extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+
         _obj, created = Product.objects.update_or_create(
             platform=platform,
             external_id=p.external_id,
             defaults={
-                "name": p.name,
+                "name": (p.name or "")[:500],
                 "url": p.url,
                 "seller_name": p.seller_name or "",
                 "price": Decimal(str(p.price)) if p.price is not None else None,
@@ -206,8 +215,6 @@ def trigger_scrape(request):
             new_count += 1
         else:
             updated_count += 1
-
-        # Stage 3: Historical snapshot (must happen before estimation so deltas are available)
         ProductSnapshot.create_from_scrape(
             product=_obj, scrape_result=sr, is_new=created,
         )
@@ -374,11 +381,19 @@ def trigger_scrape_async(request):
                 kw_ranks[variant] = best_rank
             extra["keyword_ranks"] = kw_ranks
 
+            # Preserve existing thumbnail if new scrape has none
+            new_thumb = extra.get("thumbnail", "")
+            existing = Product.objects.filter(
+                platform=platform, external_id=p.external_id,
+            ).values_list("extra_data", flat=True).first()
+            if existing and not new_thumb:
+                extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+
             _obj, created = Product.objects.update_or_create(
                 platform=platform,
                 external_id=p.external_id,
                 defaults={
-                    "name": p.name,
+                    "name": (p.name or "")[:500],
                     "url": p.url,
                     "seller_name": p.seller_name or "",
                     "price": Decimal(str(p.price)) if p.price is not None else None,
@@ -558,6 +573,10 @@ def add_website(request):
         },
     )
 
+    # Persist to fixtures so other installs get this platform too
+    if created:
+        _save_platform_to_fixture(platform)
+
     return Response({
         "id": platform.id,
         "name": platform.name,
@@ -566,6 +585,37 @@ def add_website(request):
         "is_active": platform.is_active,
         "created": created,
     }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+def _save_platform_to_fixture(platform):
+    """Append a new platform to fixtures/platforms.json for persistence."""
+    import json
+    from pathlib import Path
+
+    fixture_path = Path(__file__).resolve().parent.parent / "fixtures" / "platforms.json"
+    fixture_path.parent.mkdir(exist_ok=True)
+
+    entries = []
+    if fixture_path.exists():
+        with open(fixture_path, "r", encoding="utf-8") as f:
+            entries = json.load(f)
+
+    # Check if already present (by website_url domain)
+    from urllib.parse import urlparse
+    new_domain = urlparse(platform.website_url).netloc.lower()
+    for entry in entries:
+        existing_domain = urlparse(entry.get("website_url", "")).netloc.lower()
+        if existing_domain and existing_domain == new_domain:
+            return  # Already in fixture
+
+    entries.append({
+        "scraper_key": platform.scraper_key,
+        "name": platform.name,
+        "website_url": platform.website_url,
+    })
+
+    with open(fixture_path, "w", encoding="utf-8") as f:
+        json.dump(entries, f, indent=4, ensure_ascii=False)
 
 
 # ------------------------------------------------------------------
@@ -714,11 +764,21 @@ def quick_scrape(request):
     new_count = 0
     updated_count = 0
     for p in products:
+        extra = dict(p.extra_data or {})
+
+        # Preserve existing thumbnail if new scrape has none
+        new_thumb = extra.get("thumbnail", "")
+        existing = Product.objects.filter(
+            platform=platform, external_id=p.external_id,
+        ).values_list("extra_data", flat=True).first()
+        if existing and not new_thumb:
+            extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+
         _obj, created = Product.objects.update_or_create(
             platform=platform,
             external_id=p.external_id,
             defaults={
-                "name": p.name,
+                "name": (p.name or "")[:500],
                 "url": p.url,
                 "seller_name": p.seller_name or "",
                 "price": Decimal(str(p.price)) if p.price is not None else None,
@@ -731,7 +791,7 @@ def quick_scrape(request):
                 "exact_sales": p.exact_sales,
                 "min_sales": p.min_sales,
                 "estimated_sales": p.estimated_sales,
-                "extra_data": p.extra_data,
+                "extra_data": extra,
                 "last_seen_at": timezone.now(),
             },
         )

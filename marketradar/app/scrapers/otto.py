@@ -10,6 +10,7 @@ from .base import BaseScraper
 from .dataclasses import ScrapedProduct
 from .registry import registry
 from ..shared.markdown_product_parser import (
+    is_placeholder_image,
     parse_image_blocks,
     parse_link_urls,
     merge_products_with_urls,
@@ -52,7 +53,7 @@ class OttoScraper(BaseScraper):
     def scrape(self, query: str) -> list[ScrapedProduct]:
         """Scrape Otto.de using dual-mode Firecrawl requests per page.
 
-        1. JS-rendered scrape  → product cards with names, prices, reviews, images
+        1. JS-rendered scrape  → product cards with names, prices, reviews
         2. Static scrape       → product URLs from markdown links
         3. Merge both by name  → complete product data
         """
@@ -82,15 +83,15 @@ class OttoScraper(BaseScraper):
             url = self._build_search_url(query, page_num)
             logger.info("Otto scrape page %d: %s", page_num, url)
 
-            # ── JS scrape: product cards with prices ─────────────────
+            # ── JS scrape: product cards with names, prices, reviews ──
             js_md = scrape_page_markdown(app, url, actions=js_actions)
             js_items = parse_image_blocks(js_md, image_domain_pattern=r'i\.otto\.de')
-            logger.info("JS scrape page %d: %d products with details", page_num, len(js_items))
+            logger.info("JS scrape page %d: %d products", page_num, len(js_items))
 
-            # ── Static scrape: product URLs ──────────────────────────
+            # ── Static scrape: product URLs from markdown links ───────
             static_md = scrape_page_markdown(app, url)
             url_map = parse_link_urls(static_md, domain="www.otto.de", product_url_regex=r'/p/')
-            logger.info("Static scrape page %d: %d product URLs", page_num, len(url_map))
+            logger.info("Static scrape page %d: %d URLs", page_num, len(url_map))
 
             # ── Merge: combine JS data with URLs ────────────────────
             if not js_items and not url_map:
@@ -104,8 +105,10 @@ class OttoScraper(BaseScraper):
 
             new_count = 0
             name_to_idx: dict[str, int] = {}
+            page_markdown = f"--- JS ---\n{js_md}\n--- STATIC ---\n{static_md}"
             for item in items:
                 product = self._to_scraped_product(item, page_num)
+                product.raw_markdown = page_markdown
                 if product.url and product.url in seen_urls:
                     continue
                 name_key = product.name[:50].lower()
@@ -175,7 +178,8 @@ class OttoScraper(BaseScraper):
             rank=None,
             rank_category="Otto DE",
             extra_data={
-                "thumbnail": item.get("image_url", ""),
+                "thumbnail": "" if is_placeholder_image(item.get("image_url", "")) else item.get("image_url", ""),
+                "price_old": item.get("price_old"),
                 "description": item.get("description", ""),
                 "source_page": page,
             },

@@ -55,7 +55,7 @@
 .pbadge-canonical { background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); font-family: monospace; font-weight: 400; }
 
 .profile-link {
-    display: inline-block;
+    display: none;
     margin-top: 0.6rem;
     font-size: 0.8rem;
     color: rgba(255,255,255,0.65);
@@ -247,6 +247,18 @@
     font-style: italic;
 }
 
+/* ── Profile thumbnail ── */
+.profile-thumb {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff;
+    border: 2px solid rgba(255,255,255,0.25);
+    flex-shrink: 0;
+    display: none;
+}
+
 /* ── Loading ── */
 .profile-loading {
     text-align: center;
@@ -276,6 +288,7 @@
         <span id="breadcrumbName">Produkt</span>
     </div>
     <div class="profile-title-row">
+        <img class="profile-thumb" id="profileThumb" alt="Produktbild">
         <div class="profile-title" id="profileTitle">Wird geladen …</div>
         <div class="profile-badges" id="profileBadges"></div>
     </div>
@@ -481,6 +494,14 @@
                 ${brandName ? `<span class="pbadge pbadge-brand">${brandName}</span>` : ''}
                 ${p.canonical_id ? `<a class="pbadge pbadge-canonical" href="/product/group/${p.canonical_id}/" title="Gruppen-Profil anzeigen" style="text-decoration:none;cursor:pointer;">${p.canonical_id} ↗</a>` : ''}
             `;
+
+            // Thumbnail
+            const thumb = (p.extra_data || {}).thumbnail || '';
+            if (thumb) {
+                const $thumb = document.getElementById('profileThumb');
+                $thumb.src = thumb;
+                $thumb.style.display = 'block';
+            }
 
             if (p.url) {
                 const $link = document.getElementById('profileLink');

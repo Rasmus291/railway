@@ -119,6 +119,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
             new_count = 0
             for item in items:
                 product = self._to_scraped_product(item, page_num)
+                product.raw_markdown = md
                 if product.url and product.url in seen_urls:
                     continue
                 if product.url:
@@ -154,6 +155,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
             rank_category=self.RANK_CATEGORY or self.SCRAPER_NAME,
             extra_data={
                 "thumbnail": item.get("image_url", ""),
+                "price_old": item.get("price_old"),
                 "source_page": page,
                 **self._extra_data(item),
             },

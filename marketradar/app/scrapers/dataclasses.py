@@ -23,6 +23,7 @@ class ScrapedProduct:
     estimated_sales: int | None = None
     extra_data: dict = field(default_factory=dict)
     raw_item: dict = field(default_factory=dict)
+    raw_markdown: str = ""
 
 
 @dataclass

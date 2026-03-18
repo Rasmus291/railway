@@ -1,0 +1,62 @@
+[
+    {
+        "scraper_key": "amazon_de",
+        "name": "Amazon DE",
+        "website_url": "https://www.amazon.de"
+    },
+    {
+        "scraper_key": "ebay_de",
+        "name": "eBay DE",
+        "website_url": "https://www.ebay.de"
+    },
+    {
+        "scraper_key": "google_shopping",
+        "name": "Google Shopping",
+        "website_url": "https://shopping.google.com"
+    },
+    {
+        "scraper_key": "google_search_products",
+        "name": "Google Search Products",
+        "website_url": "https://www.google.com"
+    },
+    {
+        "scraper_key": "firecrawl_site",
+        "name": "Firecrawl Site",
+        "website_url": ""
+    },
+    {
+        "scraper_key": "otto_de",
+        "name": "Otto DE",
+        "website_url": "https://www.otto.de"
+    },
+    {
+        "scraper_key": "shop_apotheke",
+        "name": "Shop Apotheke",
+        "website_url": "https://www.shop-apotheke.com"
+    },
+    {
+        "scraper_key": "rewe_de",
+        "name": "REWE DE",
+        "website_url": "https://www.rewe.de"
+    },
+    {
+        "scraper_key": "kaufland_de",
+        "name": "Kaufland DE",
+        "website_url": "https://www.kaufland.de"
+    },
+    {
+        "scraper_key": "firecrawl_search",
+        "name": "Lidl",
+        "website_url": "https://www.lidl.de"
+    },
+    {
+        "scraper_key": "firecrawl_search",
+        "name": "DocMorris",
+        "website_url": "https://www.docmorris.de"
+    },
+    {
+        "scraper_key": "firecrawl_search",
+        "name": "DM - Drogeriemarkt",
+        "website_url": "https://www.dm.de"
+    }
+]

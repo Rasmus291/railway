@@ -26,7 +26,6 @@ class ShopApothekeScraper(FirecrawlBaseScraper):
         return {
             "pzn": item.get("pzn", ""),
             "package_size": item.get("package_size", ""),
-            "price_old": item.get("price_old"),
         }
 
 
