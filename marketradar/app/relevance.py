@@ -138,6 +138,28 @@ _NON_LIQUID_PATTERN = re.compile(
 
 _SEHR_STRENG_CAP = 3  # max score for non-liquid products
 
+# ── Liquid-primary signals — exempt bundles from non-liquid cap ──────
+# If a product name has BOTH a reliable liquid indicator AND a non-liquid
+# form keyword, it is likely a bundle (e.g. "480 ml Konzentrat & 30 vegane
+# Kapseln"). In that case the non-liquid cap is skipped.
+# We only use STRONG / unambiguous signals here: an explicit ml volume,
+# "flüssig" or "liquid" — to avoid false positives from ambiguous words
+# like "konzentrat" which can also describe capsule concentrations.
+
+_LIQUID_PRIMARY_SIGNALS: list[str] = [
+    r"\d+\s*ml",   # numeric ml volume → always liquid (e.g. "480 ml")
+    "flüssig",
+    "liquid",
+    "saft",
+    "drink",
+    "trunk",
+    "tropfen",
+]
+
+_LIQUID_PRIMARY_PATTERN = re.compile(
+    "|".join(_LIQUID_PRIMARY_SIGNALS), re.IGNORECASE,
+)
+
 # ── Unit forms — cap at STRENG threshold ─────────────
 # Products in "Stück" (piece/unit) form are often broad assortments
 # and should not be classified as direct LaVita competitors (very liquid).
@@ -222,8 +244,12 @@ def score_product(name: str, category: str = "", description: str = "") -> int:
 
     score = (t3 * 3) + (t2 * 2) + (t1 * 1) - (neg * 2)
 
-    # Cap non-liquid forms: they pass Normal/Streng but not Sehr streng
-    if _NON_LIQUID_PATTERN.search(cap_text):
+    # Cap non-liquid forms: they pass Normal/Streng but not Sehr streng.
+    # Exception: if the name/category also contains a liquid-primary signal
+    # (e.g. "480 ml Konzentrat") it is a bundle — primary product is liquid,
+    # so we skip the cap and let the full score stand.
+    is_liquid_primary = bool(_LIQUID_PRIMARY_PATTERN.search(cap_text))
+    if _NON_LIQUID_PATTERN.search(cap_text) and not is_liquid_primary:
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap unit forms (Stück): at most Streng  
