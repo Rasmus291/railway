@@ -10,6 +10,7 @@ class ProductSerializer(serializers.ModelSerializer):
     is_new = serializers.SerializerMethodField()
     price_change = serializers.SerializerMethodField()
     rank_change = serializers.SerializerMethodField()
+    last_scrape_result_id = serializers.SerializerMethodField()
     relevance = serializers.SerializerMethodField()
     relevance_score = serializers.SerializerMethodField()
     days_since_first_seen = serializers.SerializerMethodField()
@@ -47,6 +48,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "days_since_first_seen",
             "price_change",
             "rank_change",
+            "last_scrape_result_id",
             "relevance",
             "relevance_score",
         ]
@@ -119,3 +121,12 @@ class ProductSerializer(serializers.ModelSerializer):
             .first()
         )
         return snap
+
+    def get_last_scrape_result_id(self, obj):
+        """Return scrape_result_id of the latest snapshot for this product."""
+        latest = (
+            obj.snapshots.order_by("-captured_at")
+            .values("scrape_result_id")
+            .first()
+        )
+        return latest["scrape_result_id"] if latest else None

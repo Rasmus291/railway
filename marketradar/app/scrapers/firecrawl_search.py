@@ -54,7 +54,7 @@ _PRODUCT_EXTRACT_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "name": {"type": "string", "description": "Full product name/title"},
-                    "price": {"type": "number", "description": "Price in EUR (numeric)"},
+                    "price": {"type": ["number", "null"], "description": "Price in EUR (numeric). Use null if price is unknown; never use 0 as placeholder."},
                     "url": {"type": "string", "description": "Product detail page URL (absolute)"},
                     "brand": {"type": "string", "description": "Brand or manufacturer name"},
                     "rating": {"type": "number", "description": "Average rating (0-5 scale)"},
@@ -327,12 +327,16 @@ class FirecrawlSearchScraper(BaseScraper):
         else:
             ext_id = hashlib.md5(item.get("name", "").encode()).hexdigest()[:16]
 
+        price = _safe_float(item.get("price"))
+        if price is not None and price <= 0:
+            price = None
+
         return ScrapedProduct(
             external_id=ext_id,
             name=item.get("name", ""),
             url=url,
             seller_name=item.get("brand", ""),
-            price=_safe_float(item.get("price")),
+            price=price,
             currency="EUR",
             rating=_safe_float(item.get("rating")),
             review_count=_safe_int(item.get("review_count")),

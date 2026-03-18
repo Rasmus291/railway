@@ -400,6 +400,92 @@ h2 {
     margin-top: 0.1rem;
 }
 
+/* ── Sidebar Filter Presets ── */
+.sidebar-presets-header {
+    display: flex;
+    align-items: center;
+    padding: 0.35rem 0.75rem 0.25rem;
+    font-size: 0.7rem;
+    color: rgba(255,255,255,0.45);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    user-select: none;
+}
+
+.sidebar-preset-item {
+    display: flex;
+    align-items: center;
+    padding: 0.3rem 0.75rem;
+    margin-bottom: 0.1rem;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.sidebar-preset-item:hover {
+    background: rgba(102, 145, 175, 0.15);
+}
+
+.sidebar-preset-link {
+    flex: 1;
+    font-size: 0.82rem;
+    color: var(--lavita-blue-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: color 0.15s;
+    min-width: 0;
+}
+
+.sidebar-preset-item:hover .sidebar-preset-link {
+    color: #fff;
+}
+
+.sidebar-preset-delete {
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.25);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0 0.15rem;
+    line-height: 1;
+    flex-shrink: 0;
+    display: none;
+    transition: color 0.15s;
+}
+
+.sidebar-preset-item:hover .sidebar-preset-delete {
+    display: block;
+}
+
+.sidebar-preset-delete:hover {
+    color: #dc3545;
+}
+
+.sidebar.collapsed .sidebar-presets-header,
+.sidebar.collapsed .sidebar-preset-item {
+    display: none;
+}
+
+/* Save-filter button */
+.btn-save-filter {
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 2px solid var(--lavita-blue-muted, #6691af);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+    color: var(--lavita-blue, #00497a);
+}
+.btn-save-filter:hover {
+    background: var(--lavita-blue, #00497a);
+    color: #fff;
+    border-color: var(--lavita-blue, #00497a);
+}
+
 /* Scroll to top button */
 .scroll-top-btn {
     position: fixed;

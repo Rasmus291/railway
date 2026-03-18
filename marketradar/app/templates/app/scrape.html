@@ -102,6 +102,28 @@
 (function() {
     var platformData = {};
 
+    function fetchAllPlatforms() {
+        var acc = [];
+
+        function fetchPage(url) {
+            return fetch(url)
+                .then(r => r.json())
+                .then(function(data) {
+                    if (Array.isArray(data)) {
+                        acc = acc.concat(data);
+                        return acc;
+                    }
+                    acc = acc.concat(data.results || []);
+                    if (data.next) {
+                        return fetchPage(data.next);
+                    }
+                    return acc;
+                });
+        }
+
+        return fetchPage('/api/platforms/?page_size=100');
+    }
+
     // Load SerpApi credits
     function loadSerpApiCredits() {
         fetch('/api/serpapi-account/').then(r => r.json()).then(function(d) {
@@ -128,10 +150,10 @@
     }
     loadSerpApiCredits();
 
-    // Load platforms
-    fetch('/api/platforms/').then(r => r.json()).then(data => {
+    // Load platforms (all pages)
+    fetchAllPlatforms().then(function(rows) {
         var sel = document.getElementById('scrape-platform');
-        (data.results || data).forEach(function(c) {
+        rows.forEach(function(c) {
             if (c.is_active) {
                 platformData[c.id] = c;
                 var o = document.createElement('option');
@@ -330,17 +352,17 @@
                     : 'ℹ <strong>' + esc(d.name) + '</strong> existiert bereits (ID=' + d.id + ').';
                 statusDiv.innerHTML = '<p style="color:#28a745;">' + msg + '</p>';
 
-                // Add to platform dropdown if new
-                if (d.created) {
-                    var sel = document.getElementById('scrape-platform');
+                // Ensure platform is selectable immediately (created OR already existed)
+                var sel = document.getElementById('scrape-platform');
+                if (!platformData[d.id]) {
                     var o = document.createElement('option');
                     o.value = d.id;
                     o.textContent = d.name;
                     sel.appendChild(o);
-                    sel.value = d.id;
-                    sel.dispatchEvent(new Event('change'));
-                    platformData[d.id] = d;
                 }
+                platformData[d.id] = d;
+                sel.value = d.id;
+                sel.dispatchEvent(new Event('change'));
             } else {
                 statusDiv.innerHTML = '<p style="color:#dc3545;">' + esc(res.data.error || 'Fehler') + '</p>';
             }

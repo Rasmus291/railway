@@ -33,12 +33,16 @@ class FirecrawlSiteScraper(SerpApiBaseScraper):
 
         products: list[ScrapedProduct] = []
         for item in items:
+            price = _safe_float(item.get("extracted_price"))
+            if price is not None and price <= 0:
+                price = None
+
             products.append(
                 ScrapedProduct(
                     external_id=str(item.get("product_id", item.get("position", ""))),
                     name=item.get("title", ""),
                     url=item.get("link", ""),
-                    price=_safe_float(item.get("extracted_price")),
+                    price=price,
                     currency=item.get("currency", "EUR"),
                     rating=_safe_float(item.get("rating")),
                     review_count=_safe_int(item.get("reviews")),

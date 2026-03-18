@@ -22,10 +22,27 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     .btn-quick:hover { background:#e0e0e0; }
     .btn-quick.active { background:var(--lavita-orange,#e87024); color:#fff; border-color:var(--lavita-orange,#e87024); }
     .btn-quick-reset { background:transparent; border:2px solid #ccc; color:#888; }
+    .row-last-scrape td { background:#eef3fb !important; }
+    .row-last-scrape td:first-child { border-left:3px solid var(--lavita-blue); }
+    .products-top-layout { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:1rem; align-items:start; }
+    .products-preset-sidebar { position:sticky; top:1rem; background:#fff; border:1px solid #e6e6e6; border-radius:8px; padding:0.75rem; box-shadow:0 1px 2px rgba(0,0,0,0.05); }
+    .products-preset-title { font-size:0.82rem; font-weight:700; color:var(--lavita-blue); margin-bottom:0.5rem; }
+    .products-preset-save { width:100%; margin-bottom:0.5rem; }
+    #page-filter-presets-list .sidebar-preset-item { background:#f8f8f8; border:1px solid #ececec; }
+    #page-filter-presets-list .sidebar-preset-item:hover { background:#f1f5fb; }
+    #page-filter-presets-list .sidebar-preset-link { color:#444; }
+    #page-filter-presets-list .sidebar-preset-item:hover .sidebar-preset-link { color:#111; }
+    #page-filter-presets-list .sidebar-preset-delete { display:block; color:#999; }
+    @media (max-width: 1200px) {
+        .products-top-layout { grid-template-columns:1fr; }
+        .products-preset-sidebar { position:static; }
+    }
 </style>
 
 <h1>Produkte</h1>
 
+<div class="products-top-layout">
+<div>
 <!-- Filters -->
 <div class="search-box" style="margin-bottom:1.5rem;">
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
@@ -91,12 +108,25 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             </select>
         </div>
         <button class="search-btn" onclick="loadProducts()">Filtern</button>
+        <button class="btn-save-filter" onclick="window.saveCurrentFilterPreset()" title="Aktuellen Filter als Preset speichern">💾 Preset speichern</button>
     </div>
+</div>
+
+</div>
+<aside class="products-preset-sidebar">
+    <div class="products-preset-title">📌 Gespeicherte Filter</div>
+    <button class="btn-save-filter products-preset-save" onclick="window.saveCurrentFilterPreset()">💾 Preset speichern</button>
+    <div id="page-filter-presets-list"></div>
+</aside>
 </div>
 
 <!-- Quick-Filter-Schaltflächen -->
 <div id="quick-filters" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center;">
     <span style="font-size:0.8rem;color:#888;margin-right:4px;">Schnellfilter:</span>
+    <button class="btn-quick" id="qf-last-scrape"
+        onclick="quickFilter('new_scrape','1')" title="Zeigt Produkte, die im letzten Scrape-Lauf gesehen wurden">
+        🕒 Letzter Scrape
+    </button>
     <button class="btn-quick" id="qf-lavita-new"
         onclick="quickFilter('new_3d','4')" title="Zeigt Produkte, die in den letzten 3 Tagen erstmals gesehen wurden und sehr hohe LaVita-Ähnlichkeit haben (Score ≥4)">
         🚨 Neue LaVita-Konkurrenten (3T)
@@ -110,6 +140,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         × Zurücksetzen
     </button>
 </div>
+<div id="last-scrape-summary" class="dashboard-card" style="display:none;margin-bottom:1rem;padding:0.75rem 1rem;font-size:0.85rem;"></div>
 <div id="variant-breakdown" style="display:none;margin-bottom:1rem;">
     <div class="dashboard-card" style="padding:0.75rem 1rem;">
         <h3 style="margin:0 0 0.5rem 0;font-size:0.9rem;color:#666;">
@@ -179,7 +210,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 </div>
 
 <!-- Stats summary -->
-<div class="dashboard-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:1.5rem;" id="stats-grid">
+<div class="dashboard-grid" style="grid-template-columns:repeat(2,1fr);margin-bottom:1.5rem;" id="stats-grid">
     <div class="dashboard-card" style="text-align:center;">
         <h3>Gesamt</h3>
         <p style="font-size:1.5rem;font-weight:700;color:var(--lavita-orange);" id="stat-total">–</p>
@@ -187,18 +218,6 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     <div class="dashboard-card" style="text-align:center;">
         <h3>Neue (7 Tage)</h3>
         <p style="font-size:1.5rem;font-weight:700;color:#28a745;" id="stat-new">–</p>
-    </div>
-    <div class="dashboard-card" style="text-align:center;">
-        <h3>Ø Preis</h3>
-        <p style="font-size:1.5rem;font-weight:700;" id="stat-avg-price">–</p>
-    </div>
-    <div class="dashboard-card" style="text-align:center;">
-        <h3>Min / Max</h3>
-        <p style="font-size:1.2rem;font-weight:600;" id="stat-range">–</p>
-    </div>
-    <div class="dashboard-card" style="text-align:center;">
-        <h3>Ø Bewertung</h3>
-        <p style="font-size:1.5rem;font-weight:700;" id="stat-rating">–</p>
     </div>
 </div>
 
@@ -240,6 +259,19 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 <script>
 (function() {
     var currentUrl = '/api/products/';
+    var latestScrapeResultId = null;
+    function loadLatestScrapeContext() {
+        return fetch('/api/scrape-results/?status=success&ordering=-scraped_at&page_size=1')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var rows = data.results || data || [];
+                latestScrapeResultId = rows.length ? rows[0].id : null;
+            })
+            .catch(function() {
+                latestScrapeResultId = null;
+            });
+    }
+
 
     // Load platforms for filter
     fetch('/api/platforms/').then(r => r.json()).then(data => {
@@ -282,10 +314,6 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     function loadStats() {
         fetch('/api/products/stats/').then(r => r.json()).then(s => {
             document.getElementById('stat-total').textContent = s.total ?? '–';
-            document.getElementById('stat-avg-price').textContent = s.avg_price != null ? parseFloat(s.avg_price).toFixed(2) + ' €' : '–';
-            document.getElementById('stat-range').textContent = s.min_price != null
-                ? parseFloat(s.min_price).toFixed(2) + ' – ' + parseFloat(s.max_price).toFixed(2) + ' €' : '–';
-            document.getElementById('stat-rating').textContent = s.avg_rating != null ? '★ ' + parseFloat(s.avg_rating).toFixed(1) : '–';
         });
         // Count new products (first_seen within 7 days) via server-side filter
         fetch('/api/products/?new_since=7').then(r => r.json()).then(data => {
@@ -297,7 +325,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     // Quick-filter button state management
     var activeQuickFilter = null;
     function _setQuickActive(id) {
-        ['qf-lavita-new','qf-lavita-30d'].forEach(function(btnId) {
+        ['qf-last-scrape','qf-lavita-new','qf-lavita-30d'].forEach(function(btnId) {
             var el = document.getElementById(btnId);
             if (el) el.classList.toggle('active', btnId === id);
         });
@@ -307,6 +335,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     window.quickFilter = function(statusVal, relevanceVal) {
         // Determine button id for active highlight
         var btnMap = {
+            'new_scrape|1': 'qf-last-scrape',
             'new_3d|4': 'qf-lavita-new',
             'new_30d|4': 'qf-lavita-30d',
         };
@@ -386,10 +415,13 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             var rows = data.results || data;
             var tbody = document.getElementById('products-body');
             var statusFilter = document.getElementById('filter-status').value;
+            var latestCount = 0;
 
             // Client-side filter for snapshot-based new/changed status
             if (statusFilter === 'new_scrape') {
-                rows = rows.filter(function(p) { return p.is_new; });
+                rows = rows.filter(function(p) {
+                    return latestScrapeResultId != null && p.last_scrape_result_id === latestScrapeResultId;
+                });
             } else if (statusFilter === 'changed') {
                 rows = rows.filter(function(p) { return p.price_change != null; });
             }
@@ -411,6 +443,10 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 
                 // Build status badges
                 var badges = '';
+                var isFromLatestScrape = latestScrapeResultId != null && p.last_scrape_result_id === latestScrapeResultId;
+                if (isFromLatestScrape) {
+                    latestCount += 1;
+                }
                 // Age-aware "NEU" badge: show for products first seen within 14 days
                 var daysOld = p.days_since_first_seen;
                 if (daysOld !== null && daysOld !== undefined && daysOld <= 14) {
@@ -432,6 +468,14 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     } else if (delta < 0) {
                         badges += '<span class="badge badge-price-down">Preis ↓</span>';
                     }
+
+                    var summary = document.getElementById('last-scrape-summary');
+                    if (latestScrapeResultId != null) {
+                        summary.style.display = 'block';
+                        summary.innerHTML = '🕒 <strong>Letzter Scrape:</strong> ' + latestCount.toLocaleString('de-DE') + ' Produkte in dieser Ansicht markiert.';
+                    } else {
+                        summary.style.display = 'none';
+                    }
                 }
                 if (p.rank_change) {
                     var rd = parseInt(p.rank_change.rank_delta);
@@ -444,7 +488,10 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 if (!badges && !p.is_new) badges = '<span style="color:#aaa;font-size:0.75rem;">—</span>';
 
                 // Price cell (plain)
-                var priceCell = p.price != null ? parseFloat(p.price).toFixed(2) + ' ' + esc(p.currency || '€') : '–';
+                var priceValue = p.price != null ? parseFloat(p.price) : null;
+                var priceCell = (priceValue != null && priceValue > 0)
+                    ? priceValue.toFixed(2) + ' ' + esc(p.currency || '€')
+                    : '–';
 
                 // Price change cell
                 var changeCell = '–';
@@ -505,6 +552,9 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<td>' + buildMonthlyEstimate(p) + '</td>' +
                     '<td>' + esc(p.category || '–') + '</td>' +
                     '<td>' + new Date(p.last_seen_at).toLocaleDateString('de-DE') + '</td>';
+                if (isFromLatestScrape) {
+                    tr.classList.add('row-last-scrape');
+                }
                 tbody.appendChild(tr);
             });
 
@@ -696,7 +746,32 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         });
     }
 
-    loadProducts();
+    loadLatestScrapeContext().then(function() {
+        loadProducts();
+    });
 })();
+
+// ── Filter Preset Setup ──
+window.pageFilterSetup = {
+    getFilters: function () {
+        var ids = ['filter-platform','filter-category','filter-seller','filter-status','filter-relevance','filter-search','filter-ordering'];
+        var out = {};
+        ids.forEach(function (id) {
+            var el = document.getElementById(id);
+            out[id] = el ? el.value : '';
+        });
+        return out;
+    },
+    applyFilters: function (filters) {
+        var ids = ['filter-platform','filter-category','filter-seller','filter-status','filter-relevance','filter-search','filter-ordering'];
+        ids.forEach(function (id) {
+            if (id in filters) {
+                var el = document.getElementById(id);
+                if (el) el.value = filters[id];
+            }
+        });
+        if (typeof window.loadProducts === 'function') window.loadProducts();
+    }
+};
 </script>
 {% endblock %}

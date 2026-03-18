@@ -53,11 +53,31 @@
 (function() {
     var API = '/api/platforms/';
 
+    function fetchAllPlatforms() {
+        var acc = [];
+
+        function fetchPage(url) {
+            return fetch(url)
+                .then(r => r.json())
+                .then(function(data) {
+                    if (Array.isArray(data)) {
+                        acc = acc.concat(data);
+                        return acc;
+                    }
+                    acc = acc.concat(data.results || []);
+                    if (data.next) {
+                        return fetchPage(data.next);
+                    }
+                    return acc;
+                });
+        }
+
+        return fetchPage(API + '?page_size=100');
+    }
+
     function loadPlatforms() {
-        fetch(API)
-            .then(r => r.json())
-            .then(data => {
-                var rows = data.results || data;
+        fetchAllPlatforms()
+            .then(rows => {
                 var tbody = document.getElementById('platforms-body');
                 if (!rows.length) {
                     tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888;">Keine Platforms vorhanden</td></tr>';
