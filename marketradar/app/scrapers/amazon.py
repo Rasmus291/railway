@@ -172,7 +172,7 @@ class AmazonScraper(SerpApiBaseScraper):
                 or []
             )
             bsr_categories = _extract_bsr_list(bsr_raw)
-            # Extract product description from feature bullets or description
+            # Extract product description from feature bullets, free text, and key attributes
             description_parts = []
             about_item = raw.get("about_item", []) or raw.get("feature_snippets", []) or raw.get("about_this_item", [])
             if about_item and isinstance(about_item, list):
@@ -181,11 +181,87 @@ class AmazonScraper(SerpApiBaseScraper):
                 desc = raw.get("description", "") or product_info.get("description", "")
                 if desc:
                     description_parts = [str(desc)[:500]]
-            description = " ".join(description_parts)
+            description_parts.extend(
+                _extract_attribute_description_parts(raw, product_info, product_details)
+            )
+            # Keep order, drop empties/duplicates
+            deduped_parts: list[str] = []
+            seen_parts: set[str] = set()
+            for part in description_parts:
+                text = str(part).strip()
+                if not text:
+                    continue
+                key = text.lower()
+                if key in seen_parts:
+                    continue
+                seen_parts.add(key)
+                deduped_parts.append(text)
+            description = " | ".join(deduped_parts)
             return {"brand": brand, "seller": seller, "bsr_categories": bsr_categories, "description": description}
         except Exception as exc:
             logger.warning("Detail fetch failed for ASIN %s: %s", asin, exc)
             return None
+
+
+def _extract_attribute_description_parts(raw: dict, product_info: dict, product_details: dict) -> list[str]:
+    """Build text snippets from Amazon attribute tables for scoring/search.
+
+    This captures structured fields like product form (e.g. ``Granulat``),
+    flavor, age range, and specific uses even when the bullet description is
+    empty. The returned strings are appended to the stored description.
+    """
+    candidate_sources = [
+        product_info or {},
+        product_details or {},
+        raw.get("product_results", {}) or {},
+    ]
+    wanted_keys = {
+        "form", "item_form", "format", "geschmacksrichtung",
+        "flavor", "flavour", "age_range_description",
+        "altersspektrum", "specific_uses_for_product",
+        "specific_uses", "usage", "verwendung",
+        "spezifische verwendungsmöglichkeiten für produkt",
+        "artikelform", "geschmack", "empfohlenes_alter",
+        "spezifische_einsatzbereiche", "tierart", "rasse_empfehlung",
+        "ingredients", "zutaten", "material_feature",
+        "material_features", "special_ingredients",
+    }
+
+    parts: list[str] = []
+    seen: set[str] = set()
+    for source in candidate_sources:
+        if not isinstance(source, dict):
+            continue
+        for key, value in source.items():
+            normalized_key = str(key).strip().lower()
+            if normalized_key not in wanted_keys:
+                continue
+            value_text = _stringify_detail_value(value)
+            if not value_text:
+                continue
+            part = f"{key}: {value_text}"
+            low = part.lower()
+            if low in seen:
+                continue
+            seen.add(low)
+            parts.append(part)
+    return parts
+
+
+def _stringify_detail_value(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        items = [str(v).strip() for v in value if str(v).strip()]
+        return ", ".join(items)
+    if isinstance(value, dict):
+        items = []
+        for k, v in value.items():
+            text = str(v).strip()
+            if text:
+                items.append(f"{k}: {text}")
+        return ", ".join(items)
+    return str(value).strip()
 
 
 def _parse_price(value) -> float | None:

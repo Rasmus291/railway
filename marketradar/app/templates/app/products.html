@@ -53,29 +53,6 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             </select>
         </div>
         <div>
-            <label style="font-size:0.8rem;color:#666;">Kategorie</label>
-            <select class="search-input" id="filter-category" style="min-width:160px;">
-                <option value="">Alle</option>
-            </select>
-        </div>
-        <div>
-            <label style="font-size:0.8rem;color:#666;">Verkäufer</label>
-            <select class="search-input" id="filter-seller" style="min-width:160px;">
-                <option value="">Alle</option>
-            </select>
-        </div>
-        <div>
-            <label style="font-size:0.8rem;color:#666;">Status</label>
-            <select class="search-input" id="filter-status" style="min-width:140px;">
-                <option value="">Alle</option>
-                <option value="new_3d">Neu (letzte 3 Tage)</option>
-                <option value="new_7d">Neu (letzte 7 Tage)</option>
-                <option value="new_30d">Neu (letzte 30 Tage)</option>
-                <option value="new_scrape">Neu (letzter Scrape)</option>
-                <option value="changed">Preis geändert</option>
-            </select>
-        </div>
-        <div>
             <label style="font-size:0.8rem;color:#666;">Relevanz</label>
             <select class="search-input" id="filter-relevance" style="min-width:220px;">
                 <option value="">Aus — alles anzeigen</option>
@@ -234,6 +211,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             <th>Verkäufer</th>
             <th>Preis</th>
             <th>Preisänderung</th>
+            <th>Pos.-Änderung</th>
             <th>Bewertung</th>
             <th>Anz. Bewertungen</th>
             <th>Rank / BSR</th>
@@ -246,7 +224,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="18" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="19" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -260,6 +238,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 (function() {
     var currentUrl = '/api/products/';
     var latestScrapeResultId = null;
+    var currentStatusFilter = '';
     function loadLatestScrapeContext() {
         return fetch('/api/scrape-results/?status=success&ordering=-scraped_at&page_size=1')
             .then(function(r) { return r.json(); })
@@ -281,32 +260,6 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             o.value = c.id;
             o.textContent = c.name;
             sel.appendChild(o);
-        });
-    });
-
-    // Load categories
-    fetch('/api/products/categories/').then(r => r.json()).then(cats => {
-        var sel = document.getElementById('filter-category');
-        cats.forEach(function(c) {
-            if (c.category) {
-                var o = document.createElement('option');
-                o.value = c.category;
-                o.textContent = c.category + ' (' + c.count + ')';
-                sel.appendChild(o);
-            }
-        });
-    });
-
-    // Load sellers
-    fetch('/api/products/sellers/').then(r => r.json()).then(sellers => {
-        var sel = document.getElementById('filter-seller');
-        sellers.forEach(function(s) {
-            if (s.seller_name) {
-                var o = document.createElement('option');
-                o.value = s.seller_name;
-                o.textContent = s.seller_name + ' (' + s.count + ')';
-                sel.appendChild(o);
-            }
         });
     });
 
@@ -342,7 +295,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         var key = statusVal + '|' + relevanceVal;
         _setQuickActive(btnMap[key] || null);
 
-        document.getElementById('filter-status').value = statusVal;
+        currentStatusFilter = statusVal;
         document.getElementById('filter-relevance').value = relevanceVal;
         // Clear search / platform so results aren't unexpectedly narrow
         loadProducts();
@@ -350,7 +303,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 
     window.quickFilterReset = function() {
         _setQuickActive(null);
-        document.getElementById('filter-status').value = '';
+        currentStatusFilter = '';
         document.getElementById('filter-relevance').value = '1';
         document.getElementById('filter-search').value = '';
         loadProducts();
@@ -365,21 +318,19 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         if (!url) {
             var params = new URLSearchParams();
             var plat = document.getElementById('filter-platform').value;
-            var cat = document.getElementById('filter-category').value;
-            var seller = document.getElementById('filter-seller').value;
             var search = document.getElementById('filter-search').value;
             var order = document.getElementById('filter-ordering').value;
-            var statusFilter = document.getElementById('filter-status').value;
+            var statusFilter = currentStatusFilter;
             var relevanceFilter = document.getElementById('filter-relevance').value;
             if (plat) params.set('platform', plat);
-            if (cat) params.set('category', cat);
-            if (seller) params.set('seller_name', seller);
 
             // Use search_exact when a variant chip is active
             if (activeVariantFilter) {
                 params.set('search_exact', activeVariantFilter);
+                params.set('rank_change_keyword', activeVariantFilter);
             } else if (search) {
                 params.set('search', search);
+                params.set('rank_change_keyword', search);
             }
             if (order) params.set('ordering', order);
             if (relevanceFilter !== '') params.set('relevance_min', relevanceFilter);
@@ -414,7 +365,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         fetch(url).then(r => r.json()).then(data => {
             var rows = data.results || data;
             var tbody = document.getElementById('products-body');
-            var statusFilter = document.getElementById('filter-status').value;
+            var statusFilter = currentStatusFilter;
             var latestCount = 0;
 
             // Client-side filter for snapshot-based new/changed status
@@ -423,11 +374,11 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     return latestScrapeResultId != null && p.last_scrape_result_id === latestScrapeResultId;
                 });
             } else if (statusFilter === 'changed') {
-                rows = rows.filter(function(p) { return p.price_change != null; });
+                rows = rows.filter(function(p) { return p.price_change != null || p.rank_change != null; });
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="18" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="19" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -461,30 +412,6 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 if (p.relevance === 'irrelevant') {
                     badges += '<span class="badge badge-irrelevant" title="Score: ' + (p.relevance_score || 0) + '">IRRELEVANT</span> ';
                 }
-                if (p.price_change) {
-                    var delta = parseFloat(p.price_change.price_delta);
-                    if (delta > 0) {
-                        badges += '<span class="badge badge-price-up">Preis ↑</span>';
-                    } else if (delta < 0) {
-                        badges += '<span class="badge badge-price-down">Preis ↓</span>';
-                    }
-
-                    var summary = document.getElementById('last-scrape-summary');
-                    if (latestScrapeResultId != null) {
-                        summary.style.display = 'block';
-                        summary.innerHTML = '🕒 <strong>Letzter Scrape:</strong> ' + latestCount.toLocaleString('de-DE') + ' Produkte in dieser Ansicht markiert.';
-                    } else {
-                        summary.style.display = 'none';
-                    }
-                }
-                if (p.rank_change) {
-                    var rd = parseInt(p.rank_change.rank_delta);
-                    if (rd < 0) {
-                        badges += '<span class="badge badge-rank-up">Rank ↑</span>';
-                    } else if (rd > 0) {
-                        badges += '<span class="badge badge-rank-down">Rank ↓</span>';
-                    }
-                }
                 if (!badges && !p.is_new) badges = '<span style="color:#aaa;font-size:0.75rem;">—</span>';
 
                 // Price cell (plain)
@@ -506,6 +433,24 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                             '<br><span style="font-size:0.75rem;color:#888;">vorher: ' + prev.toFixed(2) + ' €</span>';
                     } else {
                         changeCell = '<span style="color:#888;">±0</span>';
+                    }
+                }
+
+                // Rank change cell
+                var rankChangeCell = '–';
+                if (p.rank_change && p.rank_change.rank_delta != null) {
+                    var rankDelta = parseInt(p.rank_change.rank_delta, 10);
+                    var rankPrev = parseInt(p.rank_change.rank_previous, 10);
+                    var rankNow = p.rank != null ? parseInt(p.rank, 10) : null;
+                    if (rankDelta < 0) {
+                        rankChangeCell = '<span style="color:#28a745;font-weight:600;">▲ +' + Math.abs(rankDelta) + ' Plätze</span>';
+                    } else if (rankDelta > 0) {
+                        rankChangeCell = '<span style="color:#dc3545;font-weight:600;">▼ -' + rankDelta + ' Plätze</span>';
+                    } else {
+                        rankChangeCell = '<span style="color:#888;">±0</span>';
+                    }
+                    if (!isNaN(rankPrev) && rankNow != null && !isNaN(rankNow)) {
+                        rankChangeCell += '<br><span style="font-size:0.75rem;color:#888;">vorher: #' + rankPrev + ' → #' + rankNow + '</span>';
                     }
                 }
 
@@ -543,6 +488,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<td>' + esc(p.seller_name || '–') + '</td>' +
                     '<td>' + priceCell + '</td>' +
                     '<td>' + changeCell + '</td>' +
+                    '<td>' + rankChangeCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
                     '<td>' + (p.review_count != null ? p.review_count.toLocaleString('de-DE') : '–') + '</td>' +
                     '<td>' + buildBsrCell(p) + '</td>' +
@@ -557,6 +503,14 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 }
                 tbody.appendChild(tr);
             });
+
+            var summary = document.getElementById('last-scrape-summary');
+            if (latestScrapeResultId != null) {
+                summary.style.display = 'block';
+                summary.innerHTML = '🕒 <strong>Letzter Scrape:</strong> ' + latestCount.toLocaleString('de-DE') + ' Produkte in dieser Ansicht markiert.';
+            } else {
+                summary.style.display = 'none';
+            }
 
             // Pagination
             var pag = document.getElementById('pagination');
@@ -577,7 +531,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="18" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="19" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 
@@ -754,22 +708,24 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 // ── Filter Preset Setup ──
 window.pageFilterSetup = {
     getFilters: function () {
-        var ids = ['filter-platform','filter-category','filter-seller','filter-status','filter-relevance','filter-search','filter-ordering'];
+        var ids = ['filter-platform','filter-relevance','filter-search','filter-ordering'];
         var out = {};
         ids.forEach(function (id) {
             var el = document.getElementById(id);
             out[id] = el ? el.value : '';
         });
+        out.currentStatusFilter = currentStatusFilter;
         return out;
     },
     applyFilters: function (filters) {
-        var ids = ['filter-platform','filter-category','filter-seller','filter-status','filter-relevance','filter-search','filter-ordering'];
+        var ids = ['filter-platform','filter-relevance','filter-search','filter-ordering'];
         ids.forEach(function (id) {
             if (id in filters) {
                 var el = document.getElementById(id);
                 if (el) el.value = filters[id];
             }
         });
+        currentStatusFilter = filters.currentStatusFilter || '';
         if (typeof window.loadProducts === 'function') window.loadProducts();
     }
 };
