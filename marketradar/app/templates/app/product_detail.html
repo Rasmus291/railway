@@ -493,6 +493,13 @@
                 <span class="pbadge ${platformBadgeClass(platformName)}">${platformName}</span>
                 ${brandName ? `<span class="pbadge pbadge-brand">${brandName}</span>` : ''}
                 ${p.canonical_id ? `<a class="pbadge pbadge-canonical" href="/product/group/${p.canonical_id}/" title="Gruppen-Profil anzeigen" style="text-decoration:none;cursor:pointer;">${p.canonical_id} ↗</a>` : ''}
+                <select id="watchlistSelect" style="font-size:0.8rem;padding:2px 6px;border-radius:4px;border:1px solid #ccc;cursor:pointer;">
+                    <option value="">Watchlist…</option>
+                </select>
+                <button id="watchlistCreateBtn" style="background:var(--lavita-blue,#0d6efd);border:none;color:#fff;cursor:pointer;font-size:0.75rem;padding:3px 6px;border-radius:4px;" title="Neue Watchlist">＋</button>
+                <button id="watchlistToggle" data-product-id="${p.id}"
+                    style="background:none;border:1.5px solid #28a745;color:#28a745;cursor:pointer;font-size:0.85rem;padding:3px 10px;border-radius:4px;white-space:nowrap;transition:all 0.15s;"
+                    >👁 add to watchlist</button>
             `;
 
             // Thumbnail
@@ -502,6 +509,50 @@
                 $thumb.src = thumb;
                 $thumb.style.display = 'block';
             }
+
+            // Load watchlists dropdown
+            try {
+                const wlResp = await fetch('/api/watchlists/');
+                const wls = await wlResp.json();
+                const wlSel = document.getElementById('watchlistSelect');
+                wls.forEach(function(w) {
+                    var opt = document.createElement('option');
+                    opt.value = w.id;
+                    opt.textContent = w.name;
+                    wlSel.appendChild(opt);
+                });
+                if (wls.length === 1) wlSel.value = wls[0].id;
+            } catch(e) {}
+
+            // Set watchlist button state
+            try {
+                const wResp = await fetch('/api/watchlist/ids/');
+                const wData = await wResp.json();
+                const wBtn = document.getElementById('watchlistToggle');
+                if (wBtn && (wData.product_ids || []).includes(p.id)) {
+                    wBtn.style.border = '1.5px solid #dc3545';
+                    wBtn.style.color = '#dc3545';
+                    wBtn.innerHTML = '👁 remove from watchlist';
+                }
+            } catch(e) {}
+
+            // Create watchlist inline
+            document.getElementById('watchlistCreateBtn').addEventListener('click', function() {
+                var name = prompt('Name der neuen Watchlist:');
+                if (!name || !name.trim()) return;
+                fetch('/api/watchlists/create/', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+                    body: JSON.stringify({name: name.trim()})
+                }).then(r => r.json()).then(function(wl) {
+                    var sel = document.getElementById('watchlistSelect');
+                    var opt = document.createElement('option');
+                    opt.value = wl.id;
+                    opt.textContent = wl.name;
+                    sel.appendChild(opt);
+                    sel.value = wl.id;
+                });
+            });
 
             if (p.url) {
                 const $link = document.getElementById('profileLink');
@@ -722,6 +773,39 @@
 
         } catch (e) { console.warn('Snapshots load error:', e); }
     }
+
+    // ── Watchlist toggle ──
+    function getCookie(name) {
+        var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
+        return v ? decodeURIComponent(v[2]) : '';
+    }
+
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('#watchlistToggle');
+        if (!btn) return;
+        var pid = parseInt(btn.getAttribute('data-product-id'));
+        var wlSel = document.getElementById('watchlistSelect');
+        var wlId = wlSel ? wlSel.value : null;
+        if (!wlId) {
+            alert('Bitte zuerst eine Watchlist auswählen oder eine neue erstellen.');
+            return;
+        }
+        fetch('/api/watchlist/toggle/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({product_id: pid, watchlist_id: wlId})
+        }).then(r => r.json()).then(function(d) {
+            if (d.on_watchlist) {
+                btn.style.border = '1.5px solid #dc3545';
+                btn.style.color = '#dc3545';
+                btn.innerHTML = '👁 remove from watchlist';
+            } else {
+                btn.style.border = '1.5px solid #28a745';
+                btn.style.color = '#28a745';
+                btn.innerHTML = '👁 add to watchlist';
+            }
+        });
+    });
 
     // ── Init ──
     loadProduct();

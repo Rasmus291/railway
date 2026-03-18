@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from urllib.parse import quote, urlparse
 
 from django.conf import settings
@@ -9,12 +10,55 @@ from django.conf import settings
 from .base import BaseScraper
 from .dataclasses import ScrapedProduct
 from .registry import registry
+from ..relevance import score_product
 from ..shared.markdown_product_parser import (
     parse_products_from_markdown,
     scrape_page_markdown,
 )
 
 logger = logging.getLogger(__name__)
+
+_TEMU_NAME_BLOCKLIST = (
+    "lightning deals",
+    "best-selling items",
+    "local warehouse",
+    "top pick local",
+    "5-star rated",
+    "limited time offer",
+)
+
+# Words in product names that indicate the item is NOT a consumable supplement
+# (Temu result will be excluded regardless of relevance score)
+_TEMU_PRODUCT_BLOCKLIST = (
+    # Animals / pets
+    " horse", "equine", " pferd", " horses",
+    " for horses", " for dogs", " for cats", " for pets",
+    " hunde", " katzen",
+    # Non-consumable educational / decorative items
+    " chart", " charts", " poster", " infographic",
+    " wall chart", " nutrition chart", " vitamin chart",
+    " guide book", " reference card",
+    # Beauty / cosmetic (not competitive supplement products)
+    " hair oil", " haaröl", " serum", " facial",
+    " skincare", " skin care", " cosmetic", " shampoo",
+)
+
+_TEMU_SUPPLEMENT_SIGNALS = (
+    "vitamin", "multivitamin", "mineral", "micronutrient", "mikronährstoff",
+    "supplement", "nahrungserg", "nutrient", "nutrition", "konzentrat",
+    "concentrate", "liquid", "drops", "tonic", "tonikum", "drink",
+    "capsule", "kapsel", "kapseln",
+)
+
+_TEMU_KNOWN_BRAND_QUERIES: frozenset[str] = frozenset({
+    "lavita", "la vita", "orthomol", "juice plus", "fitline", "cellagon",
+    "regulatpro", "lebenskraftpur", "sunday natural", "dr. wolz", "feel natural",
+    "doppelherz", "nature love", "gloryfeel", "taxofit", "salus",
+    "rabenhorst", "naturtreu",
+})
+
+# Minimum relevance score required to keep a Temu product from the fallback.
+_TEMU_FALLBACK_MIN_SCORE = 2
 
 # Common search URL patterns for ecommerce websites.
 # {base} = website origin (e.g. https://www.dm.de)
@@ -120,12 +164,29 @@ class FirecrawlSearchScraper(BaseScraper):
 
         search_url = None
         items = []
+        is_temu = self._is_temu_domain(domain)
+
+        if is_temu:
+            fallback_items = self._scrape_temu_google_fallback(query)
+            if fallback_items:
+                logger.info(
+                    "Temu fallback produced %d keyword-matching candidates for '%s'",
+                    len(fallback_items), query,
+                )
+                return [
+                    self._to_scraped_product(item, 1, domain)
+                    for item in fallback_items
+                ]
+            logger.info("Temu fallback found no relevant keyword-matching products for '%s'", query)
+            return []
 
         if saved_pattern:
             # Use the saved pattern directly – no need to probe
             candidate_url = saved_pattern.format(base=base_url, query=quote(query, safe=""))
             logger.info("Using saved search pattern: %s", candidate_url)
             items = self._scrape_with_retry(app, candidate_url, use_js=use_js, domain=domain)
+            if is_temu:
+                items = self._filter_temu_items(items, query=query)
             if items:
                 search_url = saved_pattern
             else:
@@ -137,6 +198,8 @@ class FirecrawlSearchScraper(BaseScraper):
                 candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
                 logger.info("Trying search pattern: %s", candidate_url)
                 items = self._scrape_with_retry(app, candidate_url, retries=1, use_js=use_js, domain=domain)
+                if is_temu:
+                    items = self._filter_temu_items(items, query=query)
                 if items:
                     search_url = pattern
                     logger.info("Found working pattern: %s (%d products)", pattern, len(items))
@@ -151,6 +214,8 @@ class FirecrawlSearchScraper(BaseScraper):
                 candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
                 logger.info("Trying extended pattern: %s", candidate_url)
                 items = self._scrape_with_retry(app, candidate_url, retries=1, domain=domain)
+                if is_temu:
+                    items = self._filter_temu_items(items, query=query)
                 if items:
                     search_url = pattern
                     logger.info("Found working extended pattern: %s (%d products)", pattern, len(items))
@@ -174,6 +239,8 @@ class FirecrawlSearchScraper(BaseScraper):
                 for pattern in _SEARCH_PATTERNS:
                     candidate_url = pattern.format(base=base_url, query=quote(query, safe=""))
                     items = self._scrape_with_retry(app, candidate_url, retries=1, use_js=True, domain=domain)
+                    if is_temu:
+                        items = self._filter_temu_items(items, query=query)
                     if items:
                         search_url = pattern
                         use_js = True
@@ -213,6 +280,8 @@ class FirecrawlSearchScraper(BaseScraper):
             logger.info("Scraping page %d: %s", page_num, page_url)
 
             items = self._scrape_with_retry(app, page_url, use_js=use_js, domain=domain)
+            if is_temu:
+                items = self._filter_temu_items(items, query=query)
             if not items:
                 break
 
@@ -229,6 +298,263 @@ class FirecrawlSearchScraper(BaseScraper):
             logger.info("Page %d: %d new products (total: %d)", page_num, new_count, len(all_products))
 
         return all_products
+
+    @staticmethod
+    def _is_temu_domain(domain: str) -> bool:
+        return "temu.com" in (domain or "").lower()
+
+    @staticmethod
+    def _is_temu_product_url(url: str) -> bool:
+        if not url:
+            return False
+        lowered = url.lower().strip()
+        if "temu.com" not in lowered:
+            return False
+
+        parsed = urlparse(lowered)
+        path = parsed.path or ""
+
+        # Exclude obvious non-product pages.
+        if any(s in path for s in ("/search", "/search_result", "/category", "/collections", "/mall")):
+            return False
+
+        # Product URL markers commonly used on Temu product detail pages.
+        if "-g-" in path:
+            return True
+        if path.endswith("goods.html"):
+            return True
+        if re.search(r"g-\d+", path):
+            return True
+        return False
+
+    @classmethod
+    def _filter_temu_items(cls, items: list[dict], query: str = "") -> list[dict]:
+        if not items:
+            return []
+
+        filtered: list[dict] = []
+        dropped_count = 0
+
+        for item in items:
+            name = str(item.get("name") or "").strip()
+            url = str(item.get("url") or "").strip()
+            price = _safe_float(item.get("price"))
+            name_lower = name.lower()
+
+            # 1) Required fields filter
+            if not name or not url or price is None or price <= 0:
+                dropped_count += 1
+                continue
+
+            # 2) Name blocklist filter
+            if any(blocked in name_lower for blocked in _TEMU_NAME_BLOCKLIST):
+                dropped_count += 1
+                continue
+
+            # 3) URL hardfilter (Temu product detail URLs only)
+            if not cls._is_temu_product_url(url):
+                dropped_count += 1
+                continue
+
+            # 4) Only keep LaVita-relevant, keyword-aligned products.
+            description = str(item.get("description") or "").strip()
+            if query and not cls._is_temu_relevant_match(name, description, query):
+                dropped_count += 1
+                continue
+
+            filtered.append(item)
+
+        if dropped_count:
+            logger.info("Temu filter removed %d/%d raw items", dropped_count, len(items))
+
+        return filtered
+
+    def _scrape_temu_google_fallback(self, query: str) -> list[dict]:
+        """Fallback for Temu when Firecrawl returns only anti-bot / category markup.
+
+        Strategy:
+        1. Primary Google search: ``{original query} temu``.
+        2. If fewer than ``_TEMU_FALLBACK_MIN_RESULTS`` product pages found, also
+           run English supplement fallback queries to discover relevant Temu
+           products whose titles are in English / Chinese (most Temu titles are).
+        3. Accept any Temu product URL with relevance score ≥ _TEMU_FALLBACK_MIN_SCORE.
+        """
+        try:
+            from serpapi import GoogleSearch  # type: ignore[import-untyped]
+        except ImportError:
+            logger.warning("Temu fallback unavailable: serpapi package is missing")
+            return []
+
+        api_key = getattr(settings, "SERPAPI_KEY", "")
+        if not api_key:
+            logger.warning("Temu fallback unavailable: SERPAPI_KEY is not configured")
+            return []
+
+        seen_urls: set[str] = set()
+        items: list[dict] = []
+
+        # Build list of Google queries to run.
+        # 1) Always try primary query first.
+        # 2) For generic keywords, always add English supplement fallback.
+        # 3) For brand queries, add fallback only if primary returns no products.
+        primary_q = self._build_temu_primary_query(query)
+        fallback_q = self._build_temu_english_supplement_query(query)
+        is_brand_query = self._is_temu_brand_query(query)
+        queries_to_try: list[str] = [primary_q]
+        if not is_brand_query:
+            queries_to_try.append(fallback_q)
+
+        for gq in queries_to_try:
+            try:
+                result = GoogleSearch({
+                    "engine": "google",
+                    "q": gq,
+                    "gl": "de",
+                    "hl": "de",
+                    "num": 20,
+                    "api_key": api_key,
+                }).get_dict()
+            except Exception as exc:
+                logger.warning("Temu Google fallback query '%s' failed: %s", gq, exc)
+                continue
+
+            logger.info("Temu fallback Google query '%s': %d organic results", gq,
+                        len(result.get("organic_results", [])))
+
+            for row in result.get("organic_results", []):
+                url = str(row.get("link") or "").strip()
+                name = str(row.get("title") or "").strip()
+                description = str(row.get("snippet") or "").strip()
+
+                if not url or url in seen_urls:
+                    continue
+                if not self._is_temu_product_url(url):
+                    continue
+                if not self._is_temu_relevant(name, description):
+                    continue
+
+                # Deduplicate by normalised product name to avoid showing the same
+                # product from different country-specific Temu subdomains.
+                name_key = _normalise_temu_name(name)
+                if name_key and any(
+                    _normalise_temu_name(existing["name"]) == name_key for existing in items
+                ):
+                    seen_urls.add(url)
+                    continue
+
+                seen_urls.add(url)
+                items.append({
+                    "name": name,
+                    "url": url,
+                    "description": description,
+                    "image_url": row.get("thumbnail", ""),
+                })
+
+        if is_brand_query and not items:
+            try:
+                result = GoogleSearch({
+                    "engine": "google",
+                    "q": fallback_q,
+                    "gl": "de",
+                    "hl": "de",
+                    "num": 20,
+                    "api_key": api_key,
+                }).get_dict()
+                logger.info(
+                    "Temu brand fallback query '%s': %d organic results",
+                    fallback_q, len(result.get("organic_results", [])),
+                )
+                for row in result.get("organic_results", []):
+                    url = str(row.get("link") or "").strip()
+                    name = str(row.get("title") or "").strip()
+                    description = str(row.get("snippet") or "").strip()
+
+                    if not url or url in seen_urls:
+                        continue
+                    if not self._is_temu_product_url(url):
+                        continue
+                    if not self._is_temu_relevant(name, description):
+                        continue
+
+                    name_key = _normalise_temu_name(name)
+                    if name_key and any(
+                        _normalise_temu_name(existing["name"]) == name_key for existing in items
+                    ):
+                        seen_urls.add(url)
+                        continue
+
+                    seen_urls.add(url)
+                    items.append({
+                        "name": name,
+                        "url": url,
+                        "description": description,
+                        "image_url": row.get("thumbnail", ""),
+                    })
+            except Exception as exc:
+                logger.warning("Temu brand fallback query '%s' failed: %s", fallback_q, exc)
+
+        logger.info("Temu fallback: %d relevant products found for '%s'", len(items), query)
+        return items
+
+    @staticmethod
+    def _is_temu_brand_query(query: str) -> bool:
+        """Return True if the query targets a specific brand (not a generic keyword)."""
+        q_lower = (query or "").lower()
+        return any(brand in q_lower for brand in _TEMU_KNOWN_BRAND_QUERIES)
+
+    @staticmethod
+    def _build_temu_primary_query(query: str) -> str:
+        query = (query or "").strip()
+        if not query:
+            return "temu"
+        if "temu" in query.lower():
+            return query
+        return f"{query} temu"
+
+    @staticmethod
+    def _build_temu_english_supplement_query(query: str) -> str:
+        """Return an English supplement query targeting Temu products.
+
+        Temu products mostly have English titles. This query broadens discovery
+        so that relevant products surface even when the German keyword isn't
+        indexed by Google on Temu.
+        """
+        q_lower = (query or "").lower()
+        if any(kw in q_lower for kw in ("flüssig", "liquid", "fluessig", "drink")):
+            return "liquid vitamin supplement multivitamin concentrate temu site:temu.com"
+        if any(kw in q_lower for kw in ("konzentrat", "concentrate", "vitalstoff", "mikronährstoff")):
+            return "micronutrient vitamin mineral supplement liquid temu site:temu.com"
+        if "multivitamin" in q_lower:
+            return "liquid multivitamin mineral supplement temu site:temu.com"
+        # Generic supplement fallback
+        return "vitamin mineral supplement liquid drops temu site:temu.com"
+
+    @classmethod
+    def _is_temu_relevant(cls, name: str, description: str) -> bool:
+        """Return True if a Temu product is relevant to the LaVita competitive space.
+
+        Criteria:
+        * Relevance score >= _TEMU_FALLBACK_MIN_SCORE (currently 2).
+        * Not a clearly non-relevant product (animal, clothing, hardware).
+        """
+        text = f"{name} {description}".strip()
+        if not text:
+            return False
+        relevance_score = score_product(name, "", description)
+        if relevance_score < _TEMU_FALLBACK_MIN_SCORE:
+            return False
+        # Exclude animal / pet products even if the relevance score is high
+        text_lower = text.lower()
+        if any(blocked in text_lower for blocked in _TEMU_PRODUCT_BLOCKLIST):
+            return False
+        if not any(signal in text_lower for signal in _TEMU_SUPPLEMENT_SIGNALS):
+            return False
+        return True
+
+    # Legacy alias kept for back-compat with existing callers (internal only)
+    @classmethod
+    def _is_temu_relevant_match(cls, name: str, description: str, query: str) -> bool:
+        return cls._is_temu_relevant(name, description)
 
     @staticmethod
     def _normalize_base_url(url: str) -> str:
@@ -373,6 +699,11 @@ def _safe_int(value) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _normalise_temu_name(name: str) -> str:
+    """Return a compact lowercase name for Temu product deduplication."""
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())[:60]
 
 
 # Self-register

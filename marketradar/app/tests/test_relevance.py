@@ -201,6 +201,22 @@ class TestSpecialCases(unittest.TestCase):
             f"Kapseln-Produkt: erwarte ≤3, bekam {s}"
         )
 
+    def test_bundle_liquid_primary_not_capped(self):
+        """Bundle mit Flüssig als Hauptprodukt (ml im Namen) soll NICHT gedeckelt werden.
+
+        Beispiel: „480 ml Konzentrat & 30 Kapseln" → Hauptprodukt ist flüssig,
+        die Kapseln sind nur ein Beigabe. Daher kein Non-Liquid-Cap.
+        """
+        s = score_product(
+            "Vital Ultra – 480 ml Mikronährstoffkonzentrat & 30 vegane Eisen Kapseln – Vitamine",
+            "Flüssig / Konzentrat",
+            "",
+        )
+        self.assertGreaterEqual(
+            s, 4,
+            f"Bundle (480 ml + Kapseln): erwarte ≥4, bekam {s}"
+        )
+
     def test_buch_very_low(self):
         """Ratgeber/Bücher sollen Score ≤ -1 haben."""
         s = score_product("Vitamin Ratgeber Buch", "", "")

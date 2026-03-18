@@ -19,16 +19,14 @@ def products(request):
 
 def keywords(request):
     """Keyword x Platform overview: shows keyword sidebar for configured platforms."""
-    # Only show platforms that have a scraper configured (active ones with known keys).
-    tracked_keys = {"google_shopping", "amazon"}
+    excluded_keys = {"ebay", "ebay_de", "google", "google_search"}
     all_platforms = Platform.objects.filter(is_active=True).exclude(scraper_key="").exclude(scraper_key__isnull=True)
 
     keyword_groups = []
     for platform in all_platforms:
         key = (platform.scraper_key or "").lower()
-        if not any(k in key for k in tracked_keys):
-            # Still include any active platform – just use a generic icon
-            pass
+        if key != "google_shopping" and any(excluded in key for excluded in excluded_keys):
+            continue
         keyword_groups.append({
             "platform_id": platform.id,
             "platform_name": platform.name,

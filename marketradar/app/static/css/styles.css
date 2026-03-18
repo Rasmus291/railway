@@ -92,7 +92,8 @@ body {
     border-radius: 4px;
     margin-bottom: 0.25rem;
     font-size: 0.9rem;
-    transition: background 0.15s;
+    transform: translateY(0);
+    transition: background 0.15s, color 0.15s, transform 0.15s;
     white-space: nowrap;
     overflow: hidden;
 }
@@ -100,6 +101,7 @@ body {
 .sidebar-link:hover {
     background: rgba(102, 145, 175, 0.15);
     color: #fff;
+    transform: translateY(-1px);
 }
 
 .sidebar-link.active {
@@ -150,7 +152,24 @@ body {
     padding: 2rem;
     max-width: 1200px;
     margin-left: 240px;
-    transition: margin-left 0.25s ease;
+    transition: margin-left 0.25s ease, opacity 0.16s ease, transform 0.16s ease;
+    animation: pageFadeIn 0.22s ease-out;
+}
+
+body.page-exit .main-content {
+    opacity: 0;
+    transform: translateY(3px);
+}
+
+@keyframes pageFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .placeholder-text {
@@ -268,10 +287,13 @@ h2 {
     cursor: pointer;
     font-weight: 600;
     font-size: 0.9rem;
+    transform: translateY(0);
+    transition: background 0.15s, transform 0.15s;
 }
 
 .search-btn:hover {
     background: var(--lavita-calypso);
+    transform: translateY(-1px);
 }
 
 .results-info {
@@ -323,6 +345,13 @@ h2 {
     padding: 1.25rem;
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     border: 1px solid var(--lavita-tide-light);
+    transform: translateY(0);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dashboard-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
 .dashboard-card h3 {
@@ -516,4 +545,24 @@ h2 {
 
 .scroll-top-btn:hover {
     background: var(--lavita-calypso);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .main-content {
+        animation: none;
+    }
+
+    .sidebar-link,
+    .search-btn,
+    .dashboard-card,
+    .scroll-top-btn,
+    .sidebar-toggle {
+        transition: none !important;
+    }
+
+    .sidebar-link:hover,
+    .search-btn:hover,
+    .dashboard-card:hover {
+        transform: none;
+    }
 }

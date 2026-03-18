@@ -86,6 +86,15 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         </div>
         <button class="search-btn" onclick="loadProducts()">Filtern</button>
         <button class="btn-save-filter" onclick="window.saveCurrentFilterPreset()" title="Aktuellen Filter als Preset speichern">💾 Preset speichern</button>
+        <div style="margin-left:auto;display:flex;align-items:flex-end;gap:0.4rem;">
+            <div>
+                <label style="font-size:0.8rem;color:#666;">Watchlist</label>
+                <select class="search-input" id="filter-watchlist" style="min-width:140px;font-size:0.8rem;">
+                    <option value="">— keine —</option>
+                </select>
+            </div>
+            <button id="watchlist-create-inline" style="background:var(--lavita-blue);border:none;color:#fff;cursor:pointer;font-size:0.75rem;padding:5px 8px;border-radius:4px;white-space:nowrap;" title="Neue Watchlist erstellen">＋</button>
+        </div>
     </div>
 </div>
 
@@ -203,6 +212,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     <thead>
         <tr>
             <th>#</th>
+            <th>👁</th>
             <th>Status</th>
             <th>Relevanz</th>
             <th>Produkt</th>
@@ -224,7 +234,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         </tr>
     </thead>
     <tbody id="products-body">
-        <tr><td colspan="19" style="text-align:center;color:#888;">Lade Daten…</td></tr>
+        <tr><td colspan="20" style="text-align:center;color:#888;">Lade Daten…</td></tr>
     </tbody>
 </table>
 
@@ -239,6 +249,84 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     var currentUrl = '/api/products/';
     var latestScrapeResultId = null;
     var currentStatusFilter = '';
+    var watchlistIds = new Set();
+    var selectedWatchlistId = null;
+
+    // Load watchlists dropdown
+    function loadWatchlistDropdown() {
+        return fetch('/api/watchlists/').then(r => r.json()).then(function(wls) {
+            var sel = document.getElementById('filter-watchlist');
+            var prev = sel.value;
+            sel.innerHTML = '<option value="">— keine —</option>';
+            wls.forEach(function(w) {
+                var opt = document.createElement('option');
+                opt.value = w.id;
+                opt.textContent = w.name;
+                sel.appendChild(opt);
+            });
+            if (prev && sel.querySelector('option[value="' + prev + '"]')) {
+                sel.value = prev;
+            } else if (wls.length === 1) {
+                sel.value = wls[0].id;
+            }
+            selectedWatchlistId = sel.value || null;
+        });
+    }
+
+    document.getElementById('filter-watchlist').addEventListener('change', function() {
+        selectedWatchlistId = this.value || null;
+        loadWatchlistIds().then(function() { loadProducts(); });
+    });
+
+    document.getElementById('watchlist-create-inline').addEventListener('click', function() {
+        var name = prompt('Name der neuen Watchlist:');
+        if (!name || !name.trim()) return;
+        fetch('/api/watchlists/create/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({name: name.trim()})
+        }).then(r => r.json()).then(function(wl) {
+            loadWatchlistDropdown().then(function() {
+                document.getElementById('filter-watchlist').value = wl.id;
+                selectedWatchlistId = wl.id;
+                loadWatchlistIds().then(function() { loadProducts(); });
+            });
+        });
+    });
+
+    // Load watchlist product IDs for the selected watchlist
+    function loadWatchlistIds() {
+        var url = '/api/watchlist/ids/';
+        if (selectedWatchlistId) url += '?watchlist_id=' + selectedWatchlistId;
+        return fetch(url).then(r => r.json()).then(function(d) {
+            watchlistIds = new Set(d.product_ids || []);
+        }).catch(function() {});
+    }
+
+    function toggleWatchlist(productId, btn) {
+        if (!selectedWatchlistId) {
+            alert('Bitte zuerst eine Watchlist auswählen oder eine neue erstellen.');
+            return;
+        }
+        fetch('/api/watchlist/toggle/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({product_id: productId, watchlist_id: selectedWatchlistId})
+        }).then(r => r.json()).then(function(d) {
+            if (d.on_watchlist) {
+                watchlistIds.add(productId);
+                btn.innerHTML = '👁 remove';
+                btn.style.border = '1px solid #dc3545';
+                btn.style.color = '#dc3545';
+            } else {
+                watchlistIds.delete(productId);
+                btn.innerHTML = '👁 add';
+                btn.style.border = '1px solid #28a745';
+                btn.style.color = '#28a745';
+            }
+        });
+    }
+
     function loadLatestScrapeContext() {
         return fetch('/api/scrape-results/?status=success&ordering=-scraped_at&page_size=1')
             .then(function(r) { return r.json(); })
@@ -378,7 +466,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
 
             if (!rows.length) {
-                tbody.innerHTML = '<tr><td colspan="19" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="20" style="text-align:center;color:#888;">Keine Produkte gefunden</td></tr>';
                 document.getElementById('pagination').innerHTML = '';
                 return;
             }
@@ -475,8 +563,17 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<option value="irrelevant"' + (manualVal === 'irrelevant' ? ' selected' : '') + '>✗ Irrelevant</option>' +
                     '</select>';
 
+                var isOnWatchlist = watchlistIds.has(p.id);
+                var watchBtn = '<button class="watchlist-btn" data-product-id="' + p.id + '" ' +
+                    'style="background:none;cursor:pointer;font-size:0.65rem;padding:1px 5px;border-radius:3px;white-space:nowrap;transition:all 0.15s;line-height:1.2;' +
+                    (isOnWatchlist
+                        ? 'border:1px solid #dc3545;color:#dc3545;'
+                        : 'border:1px solid #28a745;color:#28a745;') + '">' +
+                    '👁 ' + (isOnWatchlist ? 'remove' : 'add') + '</button>';
+
                 tr.innerHTML =
                     '<td>' + (i + 1) + '</td>' +
+                    '<td>' + watchBtn + '</td>' +
                     '<td>' + badges + '</td>' +
                     '<td>' + relSelect + '</td>' +
                     '<td><strong>' + esc(p.name) + '</strong>' +
@@ -531,7 +628,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             }
         }).catch(() => {
             document.getElementById('products-body').innerHTML =
-                '<tr><td colspan="19" style="color:red;">Fehler beim Laden</td></tr>';
+                '<tr><td colspan="20" style="color:red;">Fehler beim Laden</td></tr>';
         });
     };
 
@@ -540,6 +637,19 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         d.textContent = s || '';
         return d.innerHTML;
     }
+
+    function getCookie(name) {
+        var v = document.cookie.match('(^|;)\\s*' + name + '=([^;]*)');
+        return v ? decodeURIComponent(v[2]) : '';
+    }
+
+    // Watchlist button click delegation
+    document.getElementById('products-body').addEventListener('click', function(e) {
+        var btn = e.target.closest('.watchlist-btn');
+        if (!btn) return;
+        var pid = parseInt(btn.getAttribute('data-product-id'));
+        if (pid) toggleWatchlist(pid, btn);
+    });
 
     // Build estimated monthly sales cell — show all available sources
     function buildMonthlyEstimate(p) {
@@ -700,8 +810,12 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         });
     }
 
-    loadLatestScrapeContext().then(function() {
-        loadProducts();
+    loadWatchlistDropdown().then(function() {
+        loadWatchlistIds().then(function() {
+            loadLatestScrapeContext().then(function() {
+                loadProducts();
+            });
+        });
     });
 })();
 
