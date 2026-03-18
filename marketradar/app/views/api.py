@@ -618,17 +618,44 @@ def firecrawl_account(request):
     if not api_key:
         return Response({"error": "FIRECRAWL_API_KEY not configured."}, status=500)
 
+    headers = {"Authorization": f"Bearer {api_key}"}
+
     try:
+        # Current credit balance
         r = http_requests.get(
             "https://api.firecrawl.dev/v2/team/credit-usage",
-            headers={"Authorization": f"Bearer {api_key}"},
+            headers=headers,
             timeout=10,
         )
         r.raise_for_status()
         data = r.json().get("data", {})
+
+        remaining = data.get("remainingCredits") or 0
+        plan_credits = data.get("planCredits") or 0
+
+        # Historical usage this billing period — to compute total credits
+        credits_used = 0
+        try:
+            rh = http_requests.get(
+                "https://api.firecrawl.dev/v2/team/credit-usage/historical",
+                headers=headers,
+                timeout=10,
+            )
+            rh.raise_for_status()
+            periods = rh.json().get("periods", [])
+            if periods:
+                credits_used = periods[-1].get("creditsUsed", 0) or 0
+        except Exception:
+            pass  # historical endpoint is optional; degrade gracefully
+
+        # Total = plan_credits (paid plans) or remaining + used (free plans)
+        total_credits = plan_credits if plan_credits > 0 else remaining + credits_used
+
         return Response({
-            "remaining_credits": data.get("remainingCredits"),
-            "plan_credits": data.get("planCredits"),
+            "remaining_credits": remaining,
+            "plan_credits": plan_credits,
+            "total_credits": total_credits,
+            "credits_used": credits_used,
             "billing_period_start": data.get("billingPeriodStart"),
             "billing_period_end": data.get("billingPeriodEnd"),
         })
