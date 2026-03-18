@@ -34,15 +34,20 @@ body {
 
 /* Sidebar */
 .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
     width: 240px;
-    min-height: 100vh;
+    height: 100vh;
     background: var(--lavita-blumine-extra-dark);
     padding: 1.5rem 1rem;
     flex-shrink: 0;
     transition: width 0.25s ease, padding 0.25s ease;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
+    z-index: 100;
 }
 
 .sidebar-header {
@@ -110,6 +115,10 @@ body {
     padding: 1.5rem 0.5rem;
 }
 
+.sidebar.collapsed ~ .main-content {
+    margin-left: 56px;
+}
+
 .sidebar.collapsed .sidebar-title {
     opacity: 0;
     width: 0;
@@ -140,6 +149,8 @@ body {
     flex: 1;
     padding: 2rem;
     max-width: 1200px;
+    margin-left: 240px;
+    transition: margin-left 0.25s ease;
 }
 
 .placeholder-text {
