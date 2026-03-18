@@ -608,6 +608,34 @@ def serpapi_account(request):
         return Response({"error": str(exc)}, status=502)
 
 
+@api_view(["GET"])
+def firecrawl_account(request):
+    """Return Firecrawl credit usage from the team endpoint."""
+    import requests as http_requests
+    from django.conf import settings as django_settings
+
+    api_key = getattr(django_settings, "FIRECRAWL_API_KEY", "")
+    if not api_key:
+        return Response({"error": "FIRECRAWL_API_KEY not configured."}, status=500)
+
+    try:
+        r = http_requests.get(
+            "https://api.firecrawl.dev/v2/team/credit-usage",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=10,
+        )
+        r.raise_for_status()
+        data = r.json().get("data", {})
+        return Response({
+            "remaining_credits": data.get("remainingCredits"),
+            "plan_credits": data.get("planCredits"),
+            "billing_period_start": data.get("billingPeriodStart"),
+            "billing_period_end": data.get("billingPeriodEnd"),
+        })
+    except Exception as exc:
+        return Response({"error": str(exc)}, status=502)
+
+
 # ------------------------------------------------------------------
 # quick_scrape  (URL + keyword → firecrawl_site, auto-platform)
 # ------------------------------------------------------------------
