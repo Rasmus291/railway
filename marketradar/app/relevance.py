@@ -169,6 +169,23 @@ _NON_PRODUCT_PATTERN = re.compile(
 _SEHR_LOCKER_CAP = -1  # max score for non-product items (books etc.)
 
 
+# ── Pet products — cap at SEHR_LOCKER level ────────────────────────
+# Tier-/Haustierprodukte sind keine direkten LaVita-Konkurrenten.
+
+_PET_PRODUCT_SIGNALS: list[str] = [
+    "katze", "katzen", "kater",
+    "hund", "hunde", "welpe", "welpen",
+    "haustier", "haustiere", "pet", "pets",
+    "tierart", "rasse_empfehlung", "tierbedarf", "tiernahrung",
+]
+
+_PET_PRODUCT_PATTERN = re.compile(
+    "|".join(re.escape(kw) for kw in _PET_PRODUCT_SIGNALS), re.IGNORECASE,
+)
+
+_PET_PRODUCT_CAP = -1  # max score for pet products
+
+
 def score_product(name: str, category: str = "", description: str = "") -> int:
     """Score a product's relevance to the LaVita competitive landscape.
 
@@ -190,6 +207,11 @@ def score_product(name: str, category: str = "", description: str = "") -> int:
     if not text:
         return 0
 
+    # Form-/Typ-Caps sollen sich primär auf Produktnamen + Kategorie beziehen.
+    # Sonst deckeln Form-Wörter in langen Fließtexten (z. B. "... leichter als Kapseln")
+    # fälschlich stark relevante Flüssig-Produkte.
+    cap_text = f"{name} {category}".strip()
+
     # Unique matches only — prevents double-counting when a keyword
     # appears in both the name and the category, or when a brand like
     # "cellavita" matches as a substring of "cellavital".
@@ -201,16 +223,20 @@ def score_product(name: str, category: str = "", description: str = "") -> int:
     score = (t3 * 3) + (t2 * 2) + (t1 * 1) - (neg * 2)
 
     # Cap non-liquid forms: they pass Normal/Streng but not Sehr streng
-    if _NON_LIQUID_PATTERN.search(text):
+    if _NON_LIQUID_PATTERN.search(cap_text):
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap unit forms (Stück): at most Streng  
-    if _UNIT_PATTERN.search(text):
+    if _UNIT_PATTERN.search(cap_text):
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap non-product types (books etc.): at most Sehr locker
-    if _NON_PRODUCT_PATTERN.search(text):
+    if _NON_PRODUCT_PATTERN.search(cap_text):
         score = min(score, _SEHR_LOCKER_CAP)
+
+    # Cap pet products (cats/dogs/pets): at most Sehr locker
+    if _PET_PRODUCT_PATTERN.search(text):
+        score = min(score, _PET_PRODUCT_CAP)
 
     return score
 

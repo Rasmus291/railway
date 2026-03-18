@@ -22,11 +22,6 @@
         </div>
 
         <div>
-            <label style="font-size:0.8rem;color:#666;">Ziel-URL (fuer Firecrawl)</label>
-            <input class="search-input" type="url" id="scrape-target-url" placeholder="https://example-shop.de/produktseite" style="width:100%;">
-        </div>
-
-        <div>
             <label style="font-size:0.8rem;color:#666;">Seitenumfang</label>
             <select class="search-input" id="scrape-page-limit" style="width:100%;">
                 <option value="1">1 Seite</option>
@@ -265,7 +260,6 @@
         var payload = {
             platform_id: parseInt(document.getElementById('scrape-platform').value),
             query: document.getElementById('scrape-query').value,
-            target_url: document.getElementById('scrape-target-url').value,
             page_limit: document.getElementById('scrape-page-limit').value,
             enrich_details: document.getElementById('scrape-enrich').checked,
         };

@@ -51,10 +51,40 @@ class AmazonScraper(SerpApiBaseScraper):
                 )
             )
 
+        # Always ensure a description exists (cache first, then amazon_product detail API).
+        self._enrich_missing_descriptions(results)
+
         if enrich_details:
             self._enrich_seller_brand(results)
 
         return results
+
+    def _enrich_missing_descriptions(self, products: list[ScrapedProduct]) -> None:
+        """Ensure Amazon products have a useful description for scoring/search.
+
+        This runs on every scrape. It first reuses already stored DB descriptions and
+        only calls the detail API for truly missing ASINs.
+        """
+        needs = [
+            p for p in products
+            if p.external_id and not str((p.extra_data or {}).get("description", "")).strip()
+        ]
+        if not needs:
+            return
+
+        cached_desc = self._load_cached_descriptions([p.external_id for p in needs])
+        remaining: list[ScrapedProduct] = []
+        for p in needs:
+            desc = str(cached_desc.get(p.external_id, "")).strip()
+            if desc:
+                p.extra_data["description"] = desc
+            else:
+                remaining.append(p)
+
+        for p in remaining:
+            detail = self._fetch_product_detail(p.external_id)
+            if detail and detail.get("description"):
+                p.extra_data["description"] = detail["description"]
 
     # ------------------------------------------------------------------
     # Product-detail enrichment (amazon_product engine)
@@ -89,8 +119,12 @@ class AmazonScraper(SerpApiBaseScraper):
             if p.external_id in cached and not p.seller_name:
                 p.seller_name = cached[p.external_id]
                 logger.debug("Cache hit for ASIN %s → %s", p.external_id, p.seller_name)
-            # Still need API call if BSR is missing
-            if not p.extra_data.get("bsr_categories"):
+            # Still need API call if any required detail is missing
+            if (
+                not p.extra_data.get("bsr_categories")
+                or not p.seller_name
+                or not str((p.extra_data or {}).get("description", "")).strip()
+            ):
                 remaining.append(p)
 
         logger.info(
@@ -116,6 +150,32 @@ class AmazonScraper(SerpApiBaseScraper):
                     p.external_id, seller, brand,
                     len(detail.get("bsr_categories", [])),
                 )
+
+    def _load_cached_descriptions(self, asins: list[str]) -> dict[str, str]:
+        """Return {asin: description} for already stored Amazon products."""
+        try:
+            from marketradar.app.models import Product, Platform
+
+            platform = Platform.objects.filter(scraper_key=self.SCRAPER_KEY).first()
+            if not platform:
+                return {}
+
+            rows = (
+                Product.objects
+                .filter(platform=platform, external_id__in=asins)
+                .values_list("external_id", "extra_data")
+            )
+            data: dict[str, str] = {}
+            for external_id, extra in rows:
+                if not isinstance(extra, dict):
+                    continue
+                desc = str(extra.get("description", "")).strip()
+                if desc:
+                    data[str(external_id)] = desc
+            return data
+        except Exception:
+            logger.debug("Could not load cached descriptions — continuing without cache.")
+            return {}
 
     def _load_cached_sellers(self, asins: list[str]) -> dict[str, str]:
         """Return {asin: seller_name} for ASINs already stored in the DB."""

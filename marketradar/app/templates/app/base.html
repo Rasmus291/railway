@@ -12,17 +12,18 @@
 
 <!-- Sidebar -->
 <nav class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <span class="sidebar-title">MarketRadar</span>
-        <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+    <div class="sidebar-header" style="flex-direction:column;align-items:flex-start;gap:0.4rem;padding-bottom:0.75rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+            <img src="{% static 'img/lavita_icon.png' %}" alt="LaVita" style="height:34px;max-width:130px;object-fit:contain;">
+            <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+        </div>
+        <span class="sidebar-title" style="font-size:0.7rem;opacity:0.55;font-weight:400;letter-spacing:0.5px;">MarketRadar</span>
     </div>
     <a href="{% url 'page-dashboard' %}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">📊 Dashboard</a>
-    <a href="{% url 'page-platforms' %}" class="sidebar-link {% if active_page == 'platforms' %}active{% endif %}">🏢 Plattformen</a>
+    <a href="{% url 'page-explorer' %}" class="sidebar-link {% if active_page == 'explorer' %}active{% endif %}" style="margin-top:1rem; border-top:1px solid rgba(255,255,255,0.1); padding-top:0.8rem;">📋 Product Profiles</a>
+    <a href="{% url 'page-scrape' %}" class="sidebar-link {% if active_page == 'scrape' %}active{% endif %}">🔍 Scrape starten</a>
     <a href="{% url 'page-products' %}" class="sidebar-link {% if active_page == 'products' %}active{% endif %}">📦 Produkte</a>
     <a href="{% url 'page-keywords' %}" class="sidebar-link {% if active_page == 'keywords' %}active{% endif %}">🔑 Keywords</a>
-    <a href="{% url 'page-scrape' %}" class="sidebar-link {% if active_page == 'scrape' %}active{% endif %}">🔍 Scrape starten</a>
-    <a href="{% url 'page-kpi-snapshots' %}" class="sidebar-link {% if active_page == 'kpi_snapshots' %}active{% endif %}">📈 KPI-Snapshots</a>
-    <a href="{% url 'page-explorer' %}" class="sidebar-link {% if active_page == 'explorer' %}active{% endif %}" style="margin-top:1rem; border-top:1px solid rgba(255,255,255,0.1); padding-top:0.8rem;">🔎 Product Profiles</a>
 
     <!-- DEBUG-PANEL — remove this line before production -->
     <a href="{% url 'page-debug-panel' %}" class="sidebar-link {% if active_page == 'debug_panel' %}active{% endif %}" style="margin-top:1rem; border-top:1px solid rgba(255,255,255,0.1); padding-top:0.8rem;">🔧 Debug Panel</a>

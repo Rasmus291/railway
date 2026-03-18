@@ -234,6 +234,33 @@ class TestSpecialCases(unittest.TestCase):
         )
         self.assertGreaterEqual(with_desc, base, "Beschreibung soll Score nicht verschlechtern")
 
+    def test_pet_products_are_capped(self):
+        """Tier-/Haustierprodukte sollen nicht als LaVita-Konkurrenten durchrutschen."""
+        s = score_product(
+            "15-in-1 Multivitamintropfen für Katzen",
+            "Flüssig / Konzentrat",
+            "Nahrungsergänzung mit Vitaminen für Haustiere, Tierart: Katze",
+        )
+        self.assertLessEqual(s, -1, f"Pet-Produkt: erwarte ≤-1, bekam {s}")
+
+    def test_human_product_not_capped_as_pet(self):
+        """Menschliche Supplements sollen weiterhin normal bewertet werden."""
+        s = score_product(
+            "Multivitamin Konzentrat für Erwachsene",
+            "Flüssig / Konzentrat",
+            "Nahrungsergänzung mit Vitaminen und Mineralstoffen für das Immunsystem",
+        )
+        self.assertGreaterEqual(s, 3, f"Human-Produkt: erwarte ≥3, bekam {s}")
+
+    def test_liquid_product_not_capped_by_description_mentions(self):
+        """Kapseln/Tabletten im Beschreibungstext dürfen Flüssig-Produkte nicht deckeln."""
+        s = score_product(
+            "Vital Ultra 480 ml Mikronährstoffkonzentrat",
+            "Flüssig / Konzentrat",
+            "Flüssiges Konzentrat, leichter einzunehmen als Kapseln oder Tabletten.",
+        )
+        self.assertGreaterEqual(s, 4, f"Flüssig-Produkt: erwarte ≥4, bekam {s}")
+
 
 if __name__ == "__main__":
     import django

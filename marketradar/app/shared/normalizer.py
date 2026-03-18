@@ -46,7 +46,7 @@ def normalize_product(product: ScrapedProduct) -> ScrapedProduct:
         exact_sales=product.exact_sales,
         min_sales=product.min_sales,
         estimated_sales=product.estimated_sales,
-        extra_data=product.extra_data,
+        extra_data=_normalize_extra_data(product),
         raw_item=product.raw_item,
     )
 
@@ -110,3 +110,42 @@ def _positive_or_none(value: int | None) -> int | None:
         return n if n >= 0 else None
     except (TypeError, ValueError):
         return None
+
+
+def _normalize_extra_data(product: ScrapedProduct) -> dict:
+    """Return normalized extra_data with guaranteed non-empty description."""
+    extra = dict(product.extra_data or {})
+
+    existing_desc = _clean_text(str(extra.get("description", "")))
+    if existing_desc:
+        extra["description"] = existing_desc
+        return extra
+
+    raw = product.raw_item if isinstance(product.raw_item, dict) else {}
+    raw_description_parts = [
+        raw.get("description", ""),
+        raw.get("snippet", ""),
+        raw.get("short_description", ""),
+        raw.get("summary", ""),
+    ]
+
+    about_item = raw.get("about_item") or raw.get("about_this_item") or raw.get("feature_snippets")
+    if isinstance(about_item, list):
+        raw_description_parts.append(" | ".join(str(part) for part in about_item if str(part).strip()))
+
+    for candidate in raw_description_parts:
+        cleaned = _clean_text(str(candidate))
+        if cleaned:
+            extra["description"] = cleaned
+            return extra
+
+    category_fallback = _clean_text(product.category)
+    if category_fallback:
+        extra["description"] = category_fallback
+        return extra
+
+    name_fallback = _clean_text(product.name)
+    if name_fallback:
+        extra["description"] = name_fallback
+
+    return extra

@@ -86,7 +86,8 @@ class ProductSnapshot(models.Model):
             The created ProductSnapshot instance.
         """
         prev = (
-            cls.objects.filter(product=product)
+            cls.objects
+            .filter(product=product, scrape_result__isnull=False)
             .order_by("-captured_at")
             .first()
         )

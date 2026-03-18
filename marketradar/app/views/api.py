@@ -1430,8 +1430,12 @@ def dashboard_price_movers(request):
 
     snaps = (
         ProductSnapshot.objects
-        .filter(price_changed=True, captured_at__gte=cutoff,
-                price_delta__isnull=False)
+        .filter(
+            scrape_result__isnull=False,
+            captured_at__gte=cutoff,
+            price__isnull=False,
+            product__isnull=False,
+        )
         .select_related("product", "product__platform")
         .order_by("-captured_at")
     )
@@ -1439,18 +1443,17 @@ def dashboard_price_movers(request):
     seen: set = set()
     increases, decreases = [], []
 
-    def _row(snap):
+    def _row(snap, prev_price, delta, pct):
         p = snap.product
         return {
             "id": p.id,
             "name": p.name,
             "url": p.url,
             "platform": p.platform.name if p.platform else "",
-            "price": float(snap.price) if snap.price else None,
-            "price_previous": float(snap.price_previous) if snap.price_previous else None,
-            "price_delta": float(snap.price_delta) if snap.price_delta else None,
-            "price_delta_pct": round(float(snap.price_delta) / float(snap.price_previous) * 100, 1)
-                if snap.price_previous else None,
+            "price": float(snap.price) if snap.price is not None else None,
+            "price_previous": float(prev_price) if prev_price is not None else None,
+            "price_delta": float(delta) if delta is not None else None,
+            "price_delta_pct": round(float(pct), 1) if pct is not None else None,
             "thumbnail": (p.extra_data or {}).get("thumbnail", ""),
             "relevance_score": effective_score(p),
         }
@@ -1461,17 +1464,38 @@ def dashboard_price_movers(request):
             continue
         if effective_score(snap.product) < rel_min:
             continue
+
+        prev = (
+            ProductSnapshot.objects
+            .filter(
+                product_id=pid,
+                scrape_result__isnull=False,
+                captured_at__lt=snap.captured_at,
+            )
+            .exclude(price__isnull=True)
+            .order_by("-captured_at")
+            .first()
+        )
+        if not prev:
+            continue
+        if snap.price is None or prev.price is None or snap.price == prev.price:
+            continue
+
+        delta = snap.price - prev.price
+        if prev.price == 0:
+            continue
+        pct = abs(float(delta) / float(prev.price) * 100)
+        if pct < min_pct:
+            continue
+
         seen.add(pid)
-        if snap.price_delta and snap.price_previous:
-            pct = abs(float(snap.price_delta) / float(snap.price_previous) * 100)
-            if pct < min_pct:
-                continue
-        if snap.price_delta and snap.price_delta > 0:
+
+        if delta > 0:
             if len(increases) < limit:
-                increases.append(_row(snap))
-        elif snap.price_delta and snap.price_delta < 0:
+                increases.append(_row(snap, prev.price, delta, (float(delta) / float(prev.price) * 100)))
+        elif delta < 0:
             if len(decreases) < limit:
-                decreases.append(_row(snap))
+                decreases.append(_row(snap, prev.price, delta, (float(delta) / float(prev.price) * 100)))
         if len(increases) >= limit and len(decreases) >= limit:
             break
 

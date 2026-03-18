@@ -84,22 +84,15 @@ class ProductSerializer(serializers.ModelSerializer):
         return (timezone.now() - obj.first_seen_at).days
 
     def get_price_change(self, obj):
-        """Return latest price change info.
+        """Return latest price change info from valid scrape snapshots only.
 
-        If a price_changed snapshot exists, return delta + previous.
-        Otherwise compare the last two distinct snapshot prices.
+        Compares the newest two snapshots that belong to actual scrape runs
+        (``scrape_result`` present), so legacy/import snapshots are ignored.
         """
-        snap = (
-            obj.snapshots.filter(price_changed=True)
-            .order_by("-captured_at")
-            .values("price_delta", "price_previous", "captured_at")
-            .first()
-        )
-        if snap:
-            return snap
-
         last_two = list(
-            obj.snapshots.exclude(price__isnull=True)
+            obj.snapshots
+            .filter(scrape_result__isnull=False)
+            .exclude(price__isnull=True)
             .order_by("-captured_at")
             .values("price", "captured_at")[:2]
         )
