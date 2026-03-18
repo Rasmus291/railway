@@ -1,0 +1,419 @@
+"""Generic markdown product parser for Firecrawl-based scrapers.
+
+Replaces Firecrawl's LLM-based ``extract`` mode with direct regex parsing
+of the markdown output.  This avoids the LLM context-window limitation
+that causes incomplete extraction (only 4-14 of potentially 100+ products).
+
+Three parsing modes:
+
+1. **Link-based** – ``[name](url)`` + nearby price/rating data
+2. **Image-block** – ``![name](img_url)`` + nearby data (JS-rendered pages)
+3. **Dual-mode** – JS scrape (images + prices) + static scrape (URLs) + merge
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
+
+# ── Price patterns ───────────────────────────────────────────────────
+_PRICE_RE = re.compile(r'(?:ab\s+)?(\d+[.,]\d{2})\s*€')
+_OLD_PRICE_RE = re.compile(
+    r'(?:UVP|statt|vorher|ehem\.?)\s*:?\s*(\d+[.,]\d{2})\s*€',
+    re.IGNORECASE,
+)
+
+# ── Rating / review patterns ────────────────────────────────────────
+_RATING_RE = re.compile(
+    r'(\d[.,]\d)\s*/\s*5|(\d[.,]\d)\s*(?:von|out of)\s*5|★\s*(\d[.,]\d)',
+    re.IGNORECASE,
+)
+_REVIEW_COUNT_RE = re.compile(
+    r'\((\d+)\s*(?:Bewertungen?|Reviews?|Rezensionen?)?\)',
+    re.IGNORECASE,
+)
+_PAREN_NUMBER_RE = re.compile(r'^\((\d+)\)$')
+
+# ── Markdown element patterns ───────────────────────────────────────
+_LINK_RE = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
+_IMG_RE = re.compile(r'!\[([^\]]*)\]\(([^)]+)\)')
+_LINKED_IMG_RE = re.compile(
+    r'\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)',
+)
+
+# ── Navigation URL path segments to exclude ─────────────────────────
+_NAV_FIRST_SEGMENTS = frozenset({
+    'impressum', 'kontakt', 'agb', 'datenschutz', 'warenkorb', 'cart',
+    'login', 'register', 'registrieren', 'konto', 'account', 'about',
+    'ueber-uns', 'hilfe', 'help', 'faq', 'versand', 'shipping',
+    'payment', 'bezahlung', 'newsletter', 'presse', 'jobs', 'karriere',
+    'sitemap', 'cookie', 'privacy', 'terms',
+})
+
+# ── Fuzzy-merge stopwords ───────────────────────────────────────────
+_STOPWORDS = frozenset({
+    '', '-', '–', 'und', 'mit', 'für', 'von', 'aus',
+    'der', 'die', 'das', 'den', 'dem', 'ein', 'eine',
+    'oder', 'the', 'and', 'for', 'with', 'from', 'in', 'er',
+})
+
+
+# =====================================================================
+# Public API
+# =====================================================================
+
+def parse_products_from_markdown(
+    markdown: str,
+    domain: str = "",
+    product_url_regex: str | None = None,
+) -> list[dict]:
+    """Extract products from markdown using link-based parsing.
+
+    Finds ``[name](url)`` links that look like product pages, then
+    scans nearby lines for price, rating, review count, and image data.
+
+    Args:
+        markdown: Raw markdown from Firecrawl.
+        domain: Website domain for filtering links
+            (e.g. ``"www.shop-apotheke.com"``).
+        product_url_regex: Optional regex that product URLs must match.
+
+    Returns:
+        List of dicts with keys: ``name``, ``url``, ``price``,
+        ``price_old``, ``rating``, ``review_count``, ``image_url``.
+    """
+    lines = markdown.split('\n')
+
+    # Phase 1: extract linked images  [![alt](img)](url)
+    linked_images: dict[int, tuple[str, str, str]] = {}
+    for i, line in enumerate(lines):
+        for m in _LINKED_IMG_RE.finditer(line):
+            url = m.group(3).strip().split('"')[0].strip().rstrip(')')
+            if _is_product_url(url, domain, product_url_regex):
+                linked_images[i] = (
+                    m.group(1).strip(),   # alt text = name
+                    m.group(2).strip(),   # image URL
+                    url,                  # product URL
+                )
+
+    # Phase 2: collect product links  [name](url)
+    product_links: list[tuple[int, str, str, str]] = []  # (line, name, url, img)
+
+    for line_num, (name, img_url, prod_url) in linked_images.items():
+        name = re.sub(r'\*{1,2}|_{1,2}', '', name).strip()
+        if name and len(name) >= 3:
+            product_links.append((line_num, name, prod_url, img_url))
+
+    for i, line in enumerate(lines):
+        if i in linked_images:
+            continue
+        for m in _LINK_RE.finditer(line):
+            raw_name = m.group(1).strip()
+            if raw_name.startswith('!['):
+                continue
+            name = re.sub(r'\*{1,2}|_{1,2}', '', raw_name).strip()
+            url = m.group(2).strip().split('"')[0].strip().rstrip(')')
+            if not name or len(name) < 3:
+                continue
+            if _is_product_url(url, domain, product_url_regex):
+                product_links.append((i, name, url, ''))
+
+    product_links.sort(key=lambda x: x[0])
+
+    if not product_links:
+        return parse_image_blocks(markdown)
+
+    # Phase 3: extract nearby data for each product
+    products: list[dict] = []
+    seen_urls: set[str] = set()
+
+    for idx, (line_num, name, url, img_url) in enumerate(product_links):
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        next_line = (
+            product_links[idx + 1][0]
+            if idx + 1 < len(product_links)
+            else len(lines)
+        )
+        scan_end = min(next_line, line_num + 15)
+
+        data = _extract_nearby_data(lines, line_num, scan_end)
+        data['name'] = name
+        data['url'] = url
+        if img_url and not data.get('image_url'):
+            data['image_url'] = img_url
+        products.append(data)
+
+    return products
+
+
+def parse_image_blocks(
+    markdown: str,
+    image_domain_pattern: str = "",
+) -> list[dict]:
+    """Extract products from image blocks (JS-rendered markdown).
+
+    Parses ``![Product Name](image_url)`` lines followed by price/review
+    data.  Used alone or as part of dual-mode scraping.
+
+    Args:
+        markdown: Raw markdown (typically from JS-rendered scrape).
+        image_domain_pattern: Optional regex to filter image domains
+            (e.g. ``r'i\\\\.otto\\\\.de'``).
+
+    Returns:
+        List of dicts with keys: ``name``, ``price``, ``review_count``,
+        ``image_url``.
+    """
+    products: list[dict] = []
+    lines = markdown.split('\n')
+    i = 0
+
+    while i < len(lines):
+        img_m = _IMG_RE.search(lines[i])
+        if img_m:
+            alt_text = img_m.group(1).strip()
+            img_url = img_m.group(2).strip()
+
+            if image_domain_pattern and not re.search(
+                image_domain_pattern, img_url,
+            ):
+                i += 1
+                continue
+
+            if alt_text and len(alt_text) >= 3:
+                scan_end = min(i + 10, len(lines))
+                data = _extract_nearby_data(
+                    lines, i + 1, scan_end, stop_on_image=True,
+                )
+                data['name'] = alt_text
+                data['image_url'] = img_url
+                products.append(data)
+        i += 1
+
+    return products
+
+
+def parse_link_urls(
+    markdown: str,
+    domain: str = "",
+    product_url_regex: str | None = None,
+) -> dict[str, str]:
+    """Extract ``name_key → URL`` mapping from markdown links.
+
+    Used in dual-mode scraping to get product URLs from a static scrape.
+
+    Returns:
+        Dict mapping lowercased name prefix (50 chars) to product URL.
+    """
+    url_map: dict[str, str] = {}
+    for m in _LINK_RE.finditer(markdown):
+        raw_name = m.group(1).strip()
+        if raw_name.startswith('!['):
+            continue
+        name = re.sub(r'\*{1,2}|_{1,2}', '', raw_name).strip()
+        url = m.group(2).strip().split('"')[0].strip().rstrip(')')
+        if name and url and _is_product_url(url, domain, product_url_regex):
+            key = name[:50].lower()
+            if key not in url_map:
+                url_map[key] = url
+    return url_map
+
+
+def merge_products_with_urls(
+    products: list[dict],
+    url_map: dict[str, str],
+) -> list[dict]:
+    """Merge product data (from image blocks) with URLs (from links).
+
+    Three-stage fuzzy matching:
+
+    1. Exact prefix (first 50 chars, lowercased)
+    2. Substring (40-char prefix in either direction)
+    3. Word-set overlap (≥3 significant words)
+
+    Unmatched URLs are appended as URL-only products.
+    """
+    link_words: dict[str, set[str]] = {}
+    for link_key in url_map:
+        words = set(re.split(r'[\s\-–,]+', link_key)) - _STOPWORDS
+        link_words[link_key] = words
+
+    used_urls: set[str] = set()
+    merged: list[dict] = []
+
+    for item in products:
+        name = item.get('name', '')
+        key = name[:50].lower()
+        url = url_map.get(key)
+
+        # Stage 2: substring match
+        if not url:
+            name_lower = name.lower()
+            for link_key, link_url in url_map.items():
+                if link_url in used_urls:
+                    continue
+                if name_lower[:40] in link_key or link_key[:40] in name_lower:
+                    url = link_url
+                    break
+
+        # Stage 3: word-set overlap
+        if not url:
+            js_words = set(re.split(r'[\s\-–,]+', name.lower())) - _STOPWORDS
+            best_overlap = 0
+            best_url = None
+            for link_key, link_url in url_map.items():
+                if link_url in used_urls:
+                    continue
+                lw = link_words.get(link_key, set())
+                overlap = len(js_words & lw)
+                if overlap > best_overlap and overlap >= 3:
+                    best_overlap = overlap
+                    best_url = link_url
+            if best_url:
+                url = best_url
+
+        if url:
+            item['url'] = url
+            used_urls.add(url)
+        merged.append(item)
+
+    # Append URL-only products not matched
+    for link_key, link_url in url_map.items():
+        if link_url not in used_urls:
+            merged.append({'name': link_key, 'url': link_url})
+            used_urls.add(link_url)
+
+    return merged
+
+
+def scrape_page_markdown(
+    app,
+    url: str,
+    actions: list[dict] | None = None,
+    timeout: int = 60000,
+) -> str:
+    """Fetch page markdown via Firecrawl.
+
+    Args:
+        app: ``FirecrawlApp`` instance.
+        url: Page URL.
+        actions: Optional JS actions (wait, scroll) for dynamic pages.
+        timeout: Request timeout in milliseconds.
+
+    Returns:
+        Markdown string (empty on failure).
+    """
+    params: dict = {
+        'formats': ['markdown'],
+        'timeout': timeout,
+    }
+    if actions:
+        params['actions'] = actions
+
+    try:
+        result = app.scrape_url(url, params=params)
+        if isinstance(result, dict):
+            return result.get('markdown', '')
+        return getattr(result, 'markdown', '') or ''
+    except Exception as exc:
+        logger.warning("Firecrawl scrape failed for %s: %s", url, exc)
+        return ''
+
+
+# =====================================================================
+# Internal helpers
+# =====================================================================
+
+def _is_product_url(
+    url: str,
+    domain: str,
+    product_url_regex: str | None,
+) -> bool:
+    """Determine whether a URL is likely a product page."""
+    url_stripped = url.strip()
+    url_lower = url_stripped.lower()
+
+    if url_lower.startswith(('javascript:', 'mailto:', 'tel:', '#', 'data:')):
+        return False
+
+    if domain and domain.lower() not in url_lower:
+        if not url_lower.startswith('/'):
+            return False
+
+    if product_url_regex:
+        return bool(re.search(product_url_regex, url_stripped))
+
+    parsed = urlparse(url_stripped)
+    path = parsed.path.strip('/')
+    if not path or len(path) < 3:
+        return False
+
+    segments = path.lower().split('/')
+    if segments and segments[0] in _NAV_FIRST_SEGMENTS:
+        return False
+
+    return True
+
+
+def _extract_nearby_data(
+    lines: list[str],
+    start: int,
+    end: int,
+    stop_on_image: bool = False,
+) -> dict:
+    """Scan lines for price, rating, review count, and image URL."""
+    price = None
+    price_old = None
+    rating = None
+    review_count = None
+    image_url = ''
+
+    for j in range(start, min(end, len(lines))):
+        line = lines[j]
+
+        if stop_on_image and j > start and _IMG_RE.search(line):
+            break
+
+        if price is None:
+            pm = _PRICE_RE.search(line)
+            if pm:
+                price = pm.group(1).replace(',', '.')
+
+        if price_old is None:
+            om = _OLD_PRICE_RE.search(line)
+            if om:
+                price_old = om.group(1).replace(',', '.')
+
+        if rating is None:
+            rm = _RATING_RE.search(line)
+            if rm:
+                val = rm.group(1) or rm.group(2) or rm.group(3)
+                rating = val.replace(',', '.')
+
+        if review_count is None:
+            rcm = _REVIEW_COUNT_RE.search(line)
+            if rcm:
+                review_count = rcm.group(1)
+            else:
+                pnm = _PAREN_NUMBER_RE.search(line.strip())
+                if pnm:
+                    review_count = pnm.group(1)
+
+        if not image_url:
+            im = _IMG_RE.search(line)
+            if im:
+                image_url = im.group(2).strip()
+
+    return {
+        'price': price,
+        'price_old': price_old,
+        'rating': rating,
+        'review_count': review_count,
+        'image_url': image_url,
+    }
