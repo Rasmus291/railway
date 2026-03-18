@@ -9,31 +9,14 @@ from django.conf import settings
 from .base import BaseScraper
 from .dataclasses import ScrapedProduct
 from .registry import registry
+from ..shared.markdown_product_parser import (
+    parse_image_blocks,
+    parse_link_urls,
+    merge_products_with_urls,
+    scrape_page_markdown,
+)
 
 logger = logging.getLogger(__name__)
-
-# JSON schema Firecrawl uses to extract structured product data from Otto pages.
-_PRODUCT_EXTRACT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "products": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string", "description": "Full product name/title"},
-                    "price": {"type": "number", "description": "Price in EUR (numeric, e.g. 29.99)"},
-                    "url": {"type": "string", "description": "Product detail page URL (absolute)"},
-                    "brand": {"type": "string", "description": "Brand or manufacturer name"},
-                    "rating": {"type": "number", "description": "Average rating (0-5 scale)"},
-                    "review_count": {"type": "integer", "description": "Number of reviews/ratings"},
-                    "image_url": {"type": "string", "description": "Product image URL"},
-                    "description": {"type": "string", "description": "Short product description or snippet"},
-                },
-            },
-        },
-    },
-}
 
 
 class OttoScraper(BaseScraper):
@@ -67,6 +50,12 @@ class OttoScraper(BaseScraper):
         return int(getattr(settings, "SCRAPER_MAX_PAGES", 1))
 
     def scrape(self, query: str) -> list[ScrapedProduct]:
+        """Scrape Otto.de using dual-mode Firecrawl requests per page.
+
+        1. JS-rendered scrape  → product cards with names, prices, reviews, images
+        2. Static scrape       → product URLs from markdown links
+        3. Merge both by name  → complete product data
+        """
         from firecrawl import FirecrawlApp
 
         api_key = getattr(settings, "FIRECRAWL_API_KEY", "")
@@ -77,38 +66,80 @@ class OttoScraper(BaseScraper):
         max_pages = self._max_pages()
         all_products: list[ScrapedProduct] = []
         seen_urls: set[str] = set()
+        seen_names: set[str] = set()
+
+        js_actions = [
+            {"type": "wait", "milliseconds": 2000},
+            {"type": "scroll", "direction": "down", "amount": 3000},
+            {"type": "wait", "milliseconds": 1500},
+            {"type": "scroll", "direction": "down", "amount": 3000},
+            {"type": "wait", "milliseconds": 1500},
+            {"type": "scroll", "direction": "down", "amount": 3000},
+            {"type": "wait", "milliseconds": 1000},
+        ]
 
         for page_num in range(1, max_pages + 1):
             url = self._build_search_url(query, page_num)
             logger.info("Otto scrape page %d: %s", page_num, url)
 
-            try:
-                result = app.scrape_url(url, params={
-                    "formats": ["markdown", "extract"],
-                    "extract": {"schema": _PRODUCT_EXTRACT_SCHEMA},
-                    "timeout": 60000,
-                })
-            except Exception as exc:
-                logger.warning("Firecrawl failed for %s: %s", url, exc)
-                break
+            # ── JS scrape: product cards with prices ─────────────────
+            js_md = scrape_page_markdown(app, url, actions=js_actions)
+            js_items = parse_image_blocks(js_md, image_domain_pattern=r'i\.otto\.de')
+            logger.info("JS scrape page %d: %d products with details", page_num, len(js_items))
 
-            items = self._parse_extract_result(result)
-            if not items:
+            # ── Static scrape: product URLs ──────────────────────────
+            static_md = scrape_page_markdown(app, url)
+            url_map = parse_link_urls(static_md, domain="www.otto.de", product_url_regex=r'/p/')
+            logger.info("Static scrape page %d: %d product URLs", page_num, len(url_map))
+
+            # ── Merge: combine JS data with URLs ────────────────────
+            if not js_items and not url_map:
                 logger.info("No products found on page %d — stopping.", page_num)
                 break
 
+            items = merge_products_with_urls(js_items, url_map)
+            if not items:
+                logger.info("No products after merge on page %d — stopping.", page_num)
+                break
+
             new_count = 0
+            name_to_idx: dict[str, int] = {}
             for item in items:
                 product = self._to_scraped_product(item, page_num)
                 if product.url and product.url in seen_urls:
                     continue
+                name_key = product.name[:50].lower()
+                if name_key in seen_names:
+                    if product.url and name_key in name_to_idx:
+                        orig = all_products[name_to_idx[name_key]]
+                        if not orig.url:
+                            all_products[name_to_idx[name_key]] = ScrapedProduct(
+                                external_id=hashlib.md5(product.url.encode()).hexdigest()[:16],
+                                name=orig.name,
+                                url=product.url,
+                                seller_name=orig.seller_name,
+                                price=orig.price,
+                                currency=orig.currency,
+                                rating=orig.rating,
+                                review_count=orig.review_count,
+                                category=orig.category,
+                                rank=orig.rank,
+                                rank_category=orig.rank_category,
+                                extra_data=orig.extra_data,
+                                raw_item=orig.raw_item,
+                            )
+                            seen_urls.add(product.url)
+                    continue
                 if product.url:
                     seen_urls.add(product.url)
+                idx = len(all_products)
+                seen_names.add(name_key)
+                name_to_idx[name_key] = idx
                 all_products.append(product)
                 new_count += 1
 
             logger.info(
-                "Page %d: %d products (%d new, %d total)",
+                "Page %d: %d merged products (%d new, %d total)",
                 page_num, len(items), new_count, len(all_products),
             )
 
@@ -121,16 +152,6 @@ class OttoScraper(BaseScraper):
         if page > 1:
             url += f"?p={page}"
         return url
-
-    @staticmethod
-    def _parse_extract_result(result) -> list[dict]:
-        if isinstance(result, dict):
-            extract = result.get("extract", {})
-        else:
-            extract = getattr(result, "extract", None) or {}
-        if isinstance(extract, dict):
-            return extract.get("products", [])
-        return []
 
     @staticmethod
     def _to_scraped_product(item: dict, page: int) -> ScrapedProduct:

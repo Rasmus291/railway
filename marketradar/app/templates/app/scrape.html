@@ -58,6 +58,12 @@
     <div id="serpapi-credits" style="font-size:0.9rem;color:#555;">Lade…</div>
 </div>
 
+<!-- Firecrawl Credit Usage -->
+<div class="search-box" style="margin-top:1rem;">
+    <h3 style="margin-bottom:0.5rem;color:var(--lavita-blue);">Firecrawl Credits</h3>
+    <div id="firecrawl-credits" style="font-size:0.9rem;color:#555;">Lade…</div>
+</div>
+
 <!-- Add new website -->
 <div class="search-box" style="margin-top:2rem;">
     <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neue Website hinzufügen</h3>
@@ -145,6 +151,32 @@
     }
     loadSerpApiCredits();
 
+    // Load Firecrawl credits
+    function loadFirecrawlCredits() {
+        fetch('/api/firecrawl-account/').then(r => r.json()).then(function(d) {
+            var el = document.getElementById('firecrawl-credits');
+            if (d.error) {
+                el.innerHTML = '<span style="color:#dc3545;">⚠ ' + esc(d.error) + '</span>';
+                return;
+            }
+            var used = (d.plan_credits || 0) - (d.remaining_credits || 0);
+            var pct = d.plan_credits ? Math.round((used / d.plan_credits) * 100) : 0;
+            var barColor = pct > 80 ? '#dc3545' : pct > 50 ? '#ffc107' : '#28a745';
+            el.innerHTML =
+                '<div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">' +
+                '<span><strong>Verbraucht:</strong> ' + used + ' / ' + d.plan_credits + '</span>' +
+                '<span><strong>Übrig:</strong> ' + d.remaining_credits + '</span>' +
+                '</div>' +
+                '<div style="margin-top:0.4rem;background:#e9ecef;border-radius:4px;height:8px;max-width:400px;">' +
+                '<div style="width:' + pct + '%;height:100%;background:' + barColor + ';border-radius:4px;"></div>' +
+                '</div>';
+        }).catch(function() {
+            document.getElementById('firecrawl-credits').innerHTML =
+                '<span style="color:#888;">Credits konnten nicht geladen werden</span>';
+        });
+    }
+    loadFirecrawlCredits();
+
     // Load platforms (all pages)
     fetchAllPlatforms().then(function(rows) {
         var sel = document.getElementById('scrape-platform');
@@ -183,6 +215,8 @@
 
     // SerpApi-based scraper keys
     var serpApiKeys = ['amazon_de', 'ebay_de', 'google_shopping', 'google_search_products', 'firecrawl_site'];
+    // Firecrawl-based scraper keys
+    var firecrawlKeys = ['firecrawl_search', 'firecrawl_site', 'otto', 'rewe', 'shop_apotheke'];
 
     function updateCreditEstimate() {
         var el = document.getElementById('credit-estimate');
@@ -194,8 +228,13 @@
         for (var i = 0; i < serpApiKeys.length; i++) {
             if (key.indexOf(serpApiKeys[i]) !== -1) { isSerpApi = true; break; }
         }
-        if (!isSerpApi) {
-            el.textContent = '💰 0 SerpApi-Credits (kein SerpApi-Scraper)';
+        var isFirecrawl = false;
+        for (var i = 0; i < firecrawlKeys.length; i++) {
+            if (key.indexOf(firecrawlKeys[i]) !== -1) { isFirecrawl = true; break; }
+        }
+
+        if (!isSerpApi && !isFirecrawl) {
+            el.textContent = '💰 0 Credits (kein API-Scraper)';
             el.style.color = '#28a745';
             return;
         }
@@ -204,23 +243,40 @@
         var pages = pageLimitSel === 'all' ? 10 : parseInt(pageLimitSel) || 1;
         var enrich = document.getElementById('scrape-enrich').checked;
         var isAmazon = key.indexOf('amazon') !== -1;
+        var needsJs = p.needs_js_render || false;
 
-        var searchCredits = pages;
-        var enrichMin = 0, enrichMax = 0;
-        if (enrich && isAmazon) {
-            // ~20-60 products per page that may need enrichment
-            enrichMin = pages * 15;
-            enrichMax = pages * 50;
+        var parts = [];
+
+        // SerpApi credits
+        if (isSerpApi) {
+            var searchCredits = pages;
+            var enrichMin = 0, enrichMax = 0;
+            if (enrich && isAmazon) {
+                enrichMin = pages * 15;
+                enrichMax = pages * 50;
+            }
+            var sMin = searchCredits + enrichMin;
+            var sMax = searchCredits + enrichMax;
+            var serpText = '~' + sMin;
+            if (sMax > sMin) serpText += '–' + sMax;
+            serpText += ' SerpApi';
+            if (enrich && isAmazon) serpText += ' (inkl. Enrichment)';
+            parts.push(serpText);
         }
 
-        var totalMin = searchCredits + enrichMin;
-        var totalMax = searchCredits + enrichMax;
+        // Firecrawl credits
+        if (isFirecrawl) {
+            var creditsPerPage = needsJs ? 5 : 1;
+            var fcCredits = pages * creditsPerPage;
+            var fcText = '~' + fcCredits + ' Firecrawl';
+            if (needsJs) fcText += ' (JS-Render)';
+            parts.push(fcText);
+        }
 
-        var text = '💰 ~' + totalMin;
-        if (totalMax > totalMin) text += '–' + totalMax;
-        text += ' SerpApi-Credits';
-        if (enrich && isAmazon) text += ' (inkl. Enrichment)';
-
+        var text = '💰 ' + parts.join(' + ');
+        var totalMax = 0;
+        if (isSerpApi) { totalMax += (pages + (enrich && isAmazon ? pages * 50 : 0)); }
+        if (isFirecrawl) { totalMax += pages * (needsJs ? 5 : 1); }
         el.textContent = text;
         el.style.color = totalMax > 50 ? '#dc3545' : totalMax > 10 ? '#e67e22' : '#28a745';
     }
@@ -305,6 +361,7 @@
 
         // Refresh credits after scrape completes
         setTimeout(loadSerpApiCredits, 2000);
+        setTimeout(loadFirecrawlCredits, 2000);
     });
 
     function getCookie(name) {
