@@ -1290,7 +1290,7 @@ def product_group_profile(request):
 def dashboard_new_competitors(request):
     """Return products first seen in the last N days that pass the relevance threshold.
 
-    GET /api/dashboard/new-competitors/?days=7&limit=10&relevance_min=1
+    GET /api/dashboard/new-competitors/?days=7&limit=10&relevance_min=4
     """
     from datetime import timedelta
     from django.utils import timezone
@@ -1299,7 +1299,7 @@ def dashboard_new_competitors(request):
 
     days         = int(request.query_params.get("days", 3))
     limit        = int(request.query_params.get("limit", 10))
-    rel_min      = int(request.query_params.get("relevance_min", 1))
+    rel_min      = int(request.query_params.get("relevance_min", 4))
     cutoff       = timezone.now() - timedelta(days=days)
 
     qs = (

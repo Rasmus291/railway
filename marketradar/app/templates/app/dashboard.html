@@ -177,7 +177,7 @@
     }
 
     // ── Widget 1: Neue Konkurrenten ─────────────────────────────────
-    fetch('/api/dashboard/new-competitors/?days=3&limit=10&relevance_min=1')
+    fetch('/api/dashboard/new-competitors/?days=3&limit=10&relevance_min=4')
         .then(r => r.json())
         .then(data => {
             var el = document.getElementById('widget-new');

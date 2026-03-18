@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from marketradar.app.models import Product
+from marketradar.app.models import Product, KeywordRankSnapshot
 from marketradar.app.relevance import score_product, relevance_label, effective_score
 
 
@@ -113,14 +113,43 @@ class ProductSerializer(serializers.ModelSerializer):
         return None
 
     def get_rank_change(self, obj):
-        """Return latest rank delta from the most recent snapshot, or None."""
-        snap = (
-            obj.snapshots.filter(rank_changed=True)
+        """Return latest keyword-specific rank delta, or None.
+
+        Requires a keyword context from the request (`rank_change_keyword`).
+        Without a keyword, no rank delta is returned to avoid mixing ranks
+        from different search queries.
+        """
+        request = self.context.get("request")
+        keyword = ""
+        if request is not None:
+            keyword = (
+                request.query_params.get("rank_change_keyword", "")
+                or request.query_params.get("search_exact", "")
+                or request.query_params.get("search", "")
+            ).strip()
+        if not keyword:
+            return None
+
+        last_two = list(
+            KeywordRankSnapshot.objects
+            .filter(product=obj, keyword=keyword)
             .order_by("-captured_at")
-            .values("rank_delta", "rank_previous")
-            .first()
+            .values("rank", "captured_at")[:2]
         )
-        return snap
+        if len(last_two) < 2:
+            return None
+
+        rank_now = last_two[0]["rank"]
+        rank_previous = last_two[1]["rank"]
+        if rank_now == rank_previous:
+            return None
+
+        return {
+            "rank_delta": rank_now - rank_previous,
+            "rank_previous": rank_previous,
+            "keyword": keyword,
+            "captured_at": last_two[0]["captured_at"],
+        }
 
     def get_last_scrape_result_id(self, obj):
         """Return scrape_result_id of the latest snapshot for this product."""

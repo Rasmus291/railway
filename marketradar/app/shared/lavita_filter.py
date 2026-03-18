@@ -68,9 +68,6 @@ BLOCKLIST_KEYWORDS: list[str] = [
     # Tierprodukte
     "St Hippolyt",
     "Stiefel",
-    "Pferd",
-    "Hund",
-    "Katze",
     # Sonstiges
     "Dosierpumpe",
     "Sirup 1:80",
