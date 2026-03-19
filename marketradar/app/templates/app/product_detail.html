@@ -473,6 +473,25 @@
         return `<span class="stars-lg">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span> ${rating}`;
     }
 
+    // ── Watchlist state (IIFE-level for cross-function access) ──
+    var _productWatchlists = [];
+    function updateWatchlistButton() {
+        var wlSel = document.getElementById('watchlistSelect');
+        var wBtn = document.getElementById('watchlistToggle');
+        if (!wBtn || !wlSel) return;
+        var selectedId = parseInt(wlSel.value);
+        if (selectedId && _productWatchlists.includes(selectedId)) {
+            var selectedName = wlSel.options[wlSel.selectedIndex].text;
+            wBtn.style.border = '1.5px solid #dc3545';
+            wBtn.style.color = '#dc3545';
+            wBtn.innerHTML = '👁 remove from watchlist: ' + selectedName;
+        } else {
+            wBtn.style.border = '1.5px solid #28a745';
+            wBtn.style.color = '#28a745';
+            wBtn.innerHTML = '👁 add to watchlist';
+        }
+    }
+
     // ── Load product data ──
     async function loadProduct() {
         try {
@@ -510,7 +529,7 @@
                 $thumb.style.display = 'block';
             }
 
-            // Load watchlists dropdown
+            // Load watchlists dropdown + set membership state
             try {
                 const wlResp = await fetch('/api/watchlists/');
                 const wls = await wlResp.json();
@@ -521,19 +540,26 @@
                     opt.textContent = w.name;
                     wlSel.appendChild(opt);
                 });
-                if (wls.length === 1) wlSel.value = wls[0].id;
-            } catch(e) {}
 
-            // Set watchlist button state
-            try {
-                const wResp = await fetch('/api/watchlist/ids/');
+                // Check which watchlists contain this product
+                const wResp = await fetch('/api/watchlist/ids/?product_id=' + p.id);
                 const wData = await wResp.json();
-                const wBtn = document.getElementById('watchlistToggle');
-                if (wBtn && (wData.product_ids || []).includes(p.id)) {
-                    wBtn.style.border = '1.5px solid #dc3545';
-                    wBtn.style.color = '#dc3545';
-                    wBtn.innerHTML = '👁 remove from watchlist';
+                _productWatchlists = wData.watchlist_ids || [];
+
+                // Pre-select: if product is on a watchlist, select the first one; else first available
+                if (_productWatchlists.length > 0) {
+                    wlSel.value = _productWatchlists[0];
+                } else if (wls.length === 1) {
+                    wlSel.value = wls[0].id;
                 }
+
+                // Set initial button state based on selection
+                updateWatchlistButton();
+
+                // On dropdown change, update button state
+                wlSel.addEventListener('change', function() {
+                    updateWatchlistButton();
+                });
             } catch(e) {}
 
             // Create watchlist inline
@@ -790,20 +816,20 @@
             alert('Bitte zuerst eine Watchlist auswählen oder eine neue erstellen.');
             return;
         }
+        var wlIdInt = parseInt(wlId);
         fetch('/api/watchlist/toggle/', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
             body: JSON.stringify({product_id: pid, watchlist_id: wlId})
         }).then(r => r.json()).then(function(d) {
+            // Update the local membership tracker
             if (d.on_watchlist) {
-                btn.style.border = '1.5px solid #dc3545';
-                btn.style.color = '#dc3545';
-                btn.innerHTML = '👁 remove from watchlist';
+                if (!_productWatchlists.includes(wlIdInt)) _productWatchlists.push(wlIdInt);
             } else {
-                btn.style.border = '1.5px solid #28a745';
-                btn.style.color = '#28a745';
-                btn.innerHTML = '👁 add to watchlist';
+                _productWatchlists = _productWatchlists.filter(function(id) { return id !== wlIdInt; });
             }
+            // Re-render button based on current selection
+            updateWatchlistButton();
         });
     });
 
