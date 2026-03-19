@@ -240,7 +240,7 @@
           <div style="margin-top:0.4rem;display:flex;align-items:center;gap:0.5rem;">
             <span class="pbadge pbadge-canonical" id="pg-canonical-id">—</span>
             <select id="pg-watchlist-select" style="display:none;font-size:0.8rem;padding:2px 6px;border-radius:4px;border:1px solid #ccc;cursor:pointer;">
-                <option value="">Watchlist…</option>
+                <option value="">Auswählen…</option>
             </select>
             <button id="pg-watchlist-create" style="display:none;background:var(--lavita-blue,#0d6efd);border:none;color:#fff;cursor:pointer;font-size:0.75rem;padding:3px 6px;border-radius:4px;" title="Neue Watchlist">＋</button>
             <button id="pg-watchlist-btn" style="display:none;background:none;border:1.5px solid #28a745;color:#28a745;cursor:pointer;font-size:0.85rem;padding:3px 10px;border-radius:4px;white-space:nowrap;transition:all 0.15s;">👁 add to watchlist</button>
@@ -393,15 +393,54 @@
             wSel.style.display = "";
             wCreate.style.display = "";
 
-            // Load watchlists dropdown
-            fetch("/api/watchlists/").then(r => r.json()).then(wls => {
+            // Helper: update button based on whether product is on selected watchlist
+            function updateWatchlistBtnState(isOnWatchlist) {
+                if (isOnWatchlist) {
+                    wBtn.style.border = '1.5px solid #dc3545';
+                    wBtn.style.color = '#dc3545';
+                    wBtn.innerHTML = '👁 remove from watchlist';
+                } else {
+                    wBtn.style.border = '1.5px solid #28a745';
+                    wBtn.style.color = '#28a745';
+                    wBtn.innerHTML = '👁 add to watchlist';
+                }
+            }
+
+            // Check if product is on the currently selected watchlist
+            function checkProductOnSelectedWatchlist() {
+                var wlId = wSel.value;
+                if (!wlId) { updateWatchlistBtnState(false); return; }
+                fetch("/api/watchlist/ids/?watchlist_id=" + wlId).then(r => r.json()).then(w => {
+                    updateWatchlistBtnState((w.product_ids || []).includes(bp.product_id));
+                }).catch(() => updateWatchlistBtnState(false));
+            }
+
+            // Re-check button state whenever dropdown changes
+            wSel.addEventListener("change", checkProductOnSelectedWatchlist);
+
+            // Load watchlists dropdown + find which ones contain this product
+            Promise.all([
+                fetch("/api/watchlists/").then(r => r.json()),
+                fetch("/api/watchlist/").then(r => r.json())
+            ]).then(function([wls, allEntries]) {
+                // Populate dropdown
                 wls.forEach(function(w) {
                     var opt = document.createElement("option");
                     opt.value = w.id;
                     opt.textContent = w.name;
                     wSel.appendChild(opt);
                 });
-                if (wls.length === 1) wSel.value = wls[0].id;
+                // Find watchlists that contain this product
+                var matchingWlIds = allEntries
+                    .filter(function(e) { return e.product_id === bp.product_id; })
+                    .map(function(e) { return e.watchlist_id; });
+                // Auto-select: prefer a watchlist containing this product
+                if (matchingWlIds.length > 0) {
+                    wSel.value = matchingWlIds[0];
+                } else if (wls.length === 1) {
+                    wSel.value = wls[0].id;
+                }
+                checkProductOnSelectedWatchlist();
             }).catch(() => {});
 
             // Create watchlist inline
@@ -418,16 +457,9 @@
                     opt.textContent = wl.name;
                     wSel.appendChild(opt);
                     wSel.value = wl.id;
+                    checkProductOnSelectedWatchlist();
                 });
             });
-
-            fetch("/api/watchlist/ids/").then(r => r.json()).then(w => {
-                if ((w.product_ids || []).includes(bp.product_id)) {
-                    wBtn.style.border = '1.5px solid #dc3545';
-                    wBtn.style.color = '#dc3545';
-                    wBtn.innerHTML = '👁 remove from watchlist';
-                }
-            }).catch(() => {});
         }
 
         const pr = data.price_range || {};
