@@ -296,8 +296,8 @@
     <a class="profile-link" id="profileLink" href="#" target="_blank" rel="noopener">
         → Auf der Plattform ansehen ↗
     </a>
-    <!-- Platform banners row -->
-    <div class="platform-banners" id="platformBanners" style="display:none;"></div>
+    <!-- Platform banners row (hidden, cross-platform table still loaded via JS) -->
+    <div class="platform-banners" id="platformBanners" style="display:none !important;"></div>
 </div>
 
 <!-- ═══════ Body ═══════ -->
@@ -711,7 +711,8 @@
             </a>`;
         }).join('');
 
-        $banners.style.display = 'flex';
+        // Banners are hidden — keep only for cross-platform table loading
+        // $banners.style.display = 'flex';
 
         // Also populate cross-platform table (only if there are siblings)
         if (crossItems.length > 0 && product.canonical_id) {
