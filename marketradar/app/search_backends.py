@@ -124,14 +124,20 @@ class UmlautSearchFilter(SearchFilter):
         exact_term = request.query_params.get("search_exact", "").strip()
         if exact_term:
             # Filter products whose extra_data.found_via_queries contains this variant
-            # Use json_each() for SQLite compatibility (no __contains on JSONField)
-            tagged = queryset.filter(
-                pk__in=RawSQL(
-                    "SELECT id FROM app_product WHERE EXISTS "
-                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)",
-                    [exact_term],
+            from django.conf import settings
+            engine = settings.DATABASES['default']['ENGINE']
+            if 'postgresql' in engine:
+                sql = (
+                    "SELECT id FROM app_product WHERE "
+                    "extra_data IS NOT NULL AND "
+                    "EXISTS (SELECT 1 FROM jsonb_array_elements_text(extra_data->'found_via_queries') AS val WHERE val = %s)"
                 )
-            )
+            else:
+                sql = (
+                    "SELECT id FROM app_product WHERE EXISTS "
+                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)"
+                )
+            tagged = queryset.filter(pk__in=RawSQL(sql, [exact_term]))
             if tagged.exists():
                 return tagged
             # Fallback: name-based icontains for products scraped before tagging

@@ -665,6 +665,64 @@
         </a>`;
     }
 
+    // ── State persistence (sessionStorage + URL) ──
+    const STORAGE_KEY = 'explorerState';
+
+    function saveState() {
+        const state = {
+            search: $search.value.trim(),
+            platform: $platform.value,
+            sort: $sort.value,
+            relevance: $relevance.value,
+            page: currentPage,
+            view: $viewMode.value
+        };
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+        // Also sync to URL for bookmarkability
+        const p = new URLSearchParams();
+        if (state.search)                          p.set('search', state.search);
+        if (state.platform)                        p.set('platform', state.platform);
+        if (state.sort && state.sort !== '-last_seen_at') p.set('ordering', state.sort);
+        if (state.relevance !== '')                p.set('relevance_min', state.relevance);
+        if (state.page > 1)                        p.set('page', state.page);
+        if (state.view !== 'tiles')                p.set('view', state.view);
+        const qs = p.toString();
+        history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+    }
+
+    function restoreState() {
+        // Prefer URL params (direct link / bookmark), then sessionStorage
+        const urlP = new URLSearchParams(window.location.search);
+        let state = null;
+
+        if (urlP.toString()) {
+            state = {
+                search: urlP.get('search') || '',
+                platform: urlP.get('platform') || '',
+                sort: urlP.get('ordering') || '-last_seen_at',
+                relevance: urlP.has('relevance_min') ? urlP.get('relevance_min') : '1',
+                page: parseInt(urlP.get('page')) || 1,
+                view: urlP.get('view') || 'tiles'
+            };
+        } else {
+            const raw = sessionStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                try { state = JSON.parse(raw); } catch(e) {}
+            }
+        }
+
+        if (state) {
+            $search.value    = state.search || '';
+            $platform.value  = state.platform || '';
+            $sort.value      = state.sort || '-last_seen_at';
+            $relevance.value = state.relevance != null ? state.relevance : '1';
+            $viewMode.value  = state.view || 'tiles';
+            return state.page || 1;
+        }
+        return 1;
+    }
+
     // ── Fetch & render ──
     let debounceTimer = null;
 
@@ -675,6 +733,9 @@
         $countText.textContent = 'Laden …';
         $results.innerHTML     = '';
         $pagination.style.display = 'none';
+
+        // Save state
+        saveState();
 
         const params = new URLSearchParams();
         params.set('page', currentPage);
@@ -713,6 +774,12 @@
                 const start = Math.max(1, currentPage - 3);
                 const end   = Math.min(totalPages, currentPage + 3);
                 if (currentPage > 1) {
+                    const btnFirst = document.createElement('button');
+                    btnFirst.className = 'page-btn';
+                    btnFirst.textContent = '⏮';
+                    btnFirst.title = 'Erste Seite';
+                    btnFirst.onclick = () => loadProducts(1);
+                    $pagination.appendChild(btnFirst);
                     const btn = document.createElement('button');
                     btn.className = 'page-btn';
                     btn.textContent = '←';
@@ -732,6 +799,12 @@
                     btn.textContent = '→';
                     btn.onclick = () => loadProducts(currentPage + 1);
                     $pagination.appendChild(btn);
+                    const btnLast = document.createElement('button');
+                    btnLast.className = 'page-btn';
+                    btnLast.textContent = '⏭';
+                    btnLast.title = 'Letzte Seite';
+                    btnLast.onclick = () => loadProducts(totalPages);
+                    $pagination.appendChild(btnLast);
                 }
             }
         } catch (err) {
@@ -754,6 +827,20 @@
                 $platform.appendChild(opt);
             });
             $statPlatforms.textContent = platforms.length;
+
+            // Re-apply platform from saved state after options are available
+            const urlP = new URLSearchParams(window.location.search);
+            if (urlP.has('platform')) {
+                $platform.value = urlP.get('platform');
+            } else {
+                const raw = sessionStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    try {
+                        const s = JSON.parse(raw);
+                        if (s.platform) $platform.value = s.platform;
+                    } catch(e) {}
+                }
+            }
 
             // Load group count for stats bar
             const grResp = await fetch('/api/product-groups/?page_size=1');
@@ -787,12 +874,27 @@
         }
     }
     $viewMode.addEventListener('change', () => {
+        saveState();
         if (lastItems.length > 0) renderResults(lastItems);
     });
 
+    // ── Handle browser back/forward ──
+    window.addEventListener('popstate', () => {
+        const page = restoreState();
+        loadProducts(page);
+    });
+
+    // ── Handle bfcache restore (browser back from product page) ──
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) {
+            const page = restoreState();
+            loadProducts(page);
+        }
+    });
+
     // ── Init ──
-    loadFilterOptions();
-    loadProducts(1);
+    const initPage = restoreState();
+    loadFilterOptions().then(() => loadProducts(initPage));
 })();
 </script>
 {% endblock %}
