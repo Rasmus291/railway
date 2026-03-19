@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 from urllib.parse import quote
 
@@ -8,6 +7,7 @@ from django.conf import settings
 
 from .base import BaseScraper
 from .dataclasses import ScrapedProduct
+from .external_id import stable_external_id
 from .registry import registry
 from ..shared.markdown_product_parser import (
     is_placeholder_image,
@@ -117,7 +117,7 @@ class OttoScraper(BaseScraper):
                         orig = all_products[name_to_idx[name_key]]
                         if not orig.url:
                             all_products[name_to_idx[name_key]] = ScrapedProduct(
-                                external_id=hashlib.md5(product.url.encode()).hexdigest()[:16],
+                                external_id=stable_external_id(product.url, orig.name),
                                 name=orig.name,
                                 url=product.url,
                                 seller_name=orig.seller_name,
@@ -159,11 +159,7 @@ class OttoScraper(BaseScraper):
     @staticmethod
     def _to_scraped_product(item: dict, page: int) -> ScrapedProduct:
         url = item.get("url", "")
-        # Generate a stable external_id from the URL
-        if url:
-            ext_id = hashlib.md5(url.encode()).hexdigest()[:16]
-        else:
-            ext_id = hashlib.md5(item.get("name", "").encode()).hexdigest()[:16]
+        ext_id = stable_external_id(url, item.get("name", ""))
 
         return ScrapedProduct(
             external_id=ext_id,
