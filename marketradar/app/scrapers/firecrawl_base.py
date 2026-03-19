@@ -25,13 +25,13 @@ Minimal example::
 from __future__ import annotations
 
 import abc
-import hashlib
 import logging
 
 from django.conf import settings
 
 from .base import BaseScraper
 from .dataclasses import ScrapedProduct
+from .external_id import stable_external_id
 from ..shared.markdown_product_parser import (
     parse_products_from_markdown,
     scrape_page_markdown,
@@ -138,8 +138,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
 
     def _to_scraped_product(self, item: dict, page: int) -> ScrapedProduct:
         url = item.get("url", "")
-        source = url or item.get("name", "")
-        ext_id = hashlib.md5(source.encode()).hexdigest()[:16]
+        ext_id = stable_external_id(url, item.get("name", ""))
 
         return ScrapedProduct(
             external_id=ext_id,
