@@ -840,16 +840,29 @@ def watchlist_toggle(request):
 @api_view(["GET"])
 def watchlist_ids(request):
     """Return a set of product IDs on a watchlist (lightweight).
-    Optional query param: ?watchlist_id=X. Without it, returns IDs across all watchlists."""
+    Optional query params:
+      ?watchlist_id=X  — filter by watchlist
+      ?product_id=Y    — return which watchlist(s) contain this product
+    Without params, returns IDs across all watchlists."""
     from marketradar.app.models import WatchlistEntry
 
     qs = WatchlistEntry.objects.all()
     wl_id = request.query_params.get("watchlist_id")
+    product_id = request.query_params.get("product_id")
+
     if wl_id:
         qs = qs.filter(watchlist_id=wl_id)
+    if product_id:
+        qs = qs.filter(product_id=product_id)
 
     ids = list(qs.values_list("product_id", flat=True))
-    return Response({"product_ids": ids})
+
+    # When product_id is given, also return which watchlists contain it
+    resp = {"product_ids": ids}
+    if product_id:
+        resp["watchlist_ids"] = list(qs.values_list("watchlist_id", flat=True))
+
+    return Response(resp)
 
 
 # ------------------------------------------------------------------
@@ -1347,6 +1360,7 @@ def product_groups_list(request):
         items.append({
             "canonical_id": g["canonical_id"],
             "base_name": g["base_name"],
+            "base_product_id": base_p.id,
             "thumbnail": thumbnail,
             "variant_count": g["variant_count"],
             "platform_count": len(g["platform_ids"]),

@@ -24,6 +24,16 @@ a    .badge-ad { background:#ff9800; color:#fff; }
     .btn-quick-reset { background:transparent; border:2px solid #ccc; color:#888; }
     .row-last-scrape td { background:#eef3fb !important; }
     .row-last-scrape td:first-child { border-left:3px solid var(--lavita-blue); }
+    /* ── Watchlist popup ── */
+    .wl-popup { display:none; position:fixed; z-index:9999; background:#fff; border:1px solid #ddd; border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,0.18); padding:0.6rem 0.7rem; min-width:210px; max-width:280px; font-size:0.8rem; }
+    .wl-popup-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; font-weight:700; font-size:0.78rem; color:#333; }
+    .wl-popup-close { background:none; border:none; cursor:pointer; font-size:1rem; color:#999; padding:0; line-height:1; }
+    .wl-popup-close:hover { color:#333; }
+    .wl-popup-row { display:flex; gap:0.35rem; align-items:center; margin-bottom:0.35rem; }
+    .wl-popup-select { flex:1; font-size:0.78rem; padding:3px 6px; border-radius:4px; border:1px solid #ccc; cursor:pointer; }
+    .wl-popup-create { background:var(--lavita-blue,#0d6efd); border:none; color:#fff; cursor:pointer; font-size:0.72rem; padding:3px 7px; border-radius:4px; flex-shrink:0; }
+    .wl-popup-toggle { width:100%; padding:5px 0; border-radius:4px; cursor:pointer; font-size:0.78rem; font-weight:600; border:1.5px solid #28a745; color:#28a745; background:none; transition:all 0.15s; }
+    .wl-popup-toggle.on-watchlist { border-color:#dc3545; color:#dc3545; }
     .products-top-layout { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:1rem; align-items:start; }
     .products-preset-sidebar { position:sticky; top:1rem; background:#fff; border:1px solid #e6e6e6; border-radius:8px; padding:0.75rem; box-shadow:0 1px 2px rgba(0,0,0,0.05); }
     .products-preset-title { font-size:0.82rem; font-weight:700; color:var(--lavita-blue); margin-bottom:0.5rem; }
@@ -241,6 +251,21 @@ a    .badge-ad { background:#ff9800; color:#fff; }
 <!-- Pagination -->
 <div style="display:flex;gap:0.5rem;margin-top:1rem;justify-content:center;" id="pagination"></div>
 
+<!-- Watchlist popup (shared, re-positioned dynamically) -->
+<div class="wl-popup" id="wlPopup">
+    <div class="wl-popup-header">
+        <span>Watchlist</span>
+        <button class="wl-popup-close" id="wlPopupClose">&times;</button>
+    </div>
+    <div class="wl-popup-row">
+        <select class="wl-popup-select" id="wlPopupSelect">
+            <option value="">Auswählen…</option>
+        </select>
+        <button class="wl-popup-create" id="wlPopupCreate" title="Neue Watchlist">＋</button>
+    </div>
+    <button class="wl-popup-toggle" id="wlPopupToggle">👁 add to watchlist</button>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
@@ -303,29 +328,147 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         }).catch(function() {});
     }
 
-    function toggleWatchlist(productId, btn) {
-        if (!selectedWatchlistId) {
-            alert('Bitte zuerst eine Watchlist auswählen oder eine neue erstellen.');
-            return;
+    // ── Watchlist popup logic ────────────────────────────────────
+    var $wlPopup   = document.getElementById('wlPopup');
+    var $wlSelect  = document.getElementById('wlPopupSelect');
+    var $wlToggle  = document.getElementById('wlPopupToggle');
+    var $wlCreate  = document.getElementById('wlPopupCreate');
+    var $wlClose   = document.getElementById('wlPopupClose');
+    var wlPopupProductId = null;
+    var wlPopupAnchorBtn = null;
+    var wlAllLists = [];
+
+    function loadAllWatchlists() {
+        return fetch('/api/watchlists/').then(function(r) { return r.json(); }).then(function(wls) {
+            wlAllLists = wls;
+            return wls;
+        });
+    }
+
+    function populateWlPopupSelect() {
+        $wlSelect.innerHTML = '<option value="">Auswählen…</option>';
+        wlAllLists.forEach(function(w) {
+            var opt = document.createElement('option');
+            opt.value = w.id;
+            opt.textContent = w.name;
+            $wlSelect.appendChild(opt);
+        });
+    }
+
+    function updatePopupToggleBtn(isOn) {
+        if (isOn) {
+            var selOpt = $wlSelect.options[$wlSelect.selectedIndex];
+            var wlName = selOpt ? selOpt.text : '';
+            $wlToggle.textContent = '👁 remove from watchlist: ' + wlName;
+            $wlToggle.classList.add('on-watchlist');
+        } else {
+            $wlToggle.textContent = '👁 add to watchlist';
+            $wlToggle.classList.remove('on-watchlist');
         }
+    }
+
+    function checkPopupState() {
+        var wlId = $wlSelect.value;
+        if (!wlId || !wlPopupProductId) { updatePopupToggleBtn(false); return; }
+        fetch('/api/watchlist/ids/?watchlist_id=' + wlId).then(function(r) { return r.json(); }).then(function(w) {
+            updatePopupToggleBtn((w.product_ids || []).includes(wlPopupProductId));
+        }).catch(function() { updatePopupToggleBtn(false); });
+    }
+
+    function openWlPopup(productId, anchorEl) {
+        wlPopupProductId = productId;
+        wlPopupAnchorBtn = anchorEl;
+        populateWlPopupSelect();
+        var rect = anchorEl.getBoundingClientRect();
+        $wlPopup.style.display = 'block';
+        var popW = $wlPopup.offsetWidth;
+        var popH = $wlPopup.offsetHeight;
+        var left = rect.left + rect.width / 2 - popW / 2;
+        var top  = rect.bottom + 6;
+        if (left < 8) left = 8;
+        if (left + popW > window.innerWidth - 8) left = window.innerWidth - 8 - popW;
+        if (top + popH > window.innerHeight - 8) top = rect.top - popH - 6;
+        $wlPopup.style.left = left + 'px';
+        $wlPopup.style.top  = top + 'px';
+
+        // Auto-select watchlist containing this product
+        fetch('/api/watchlist/ids/?product_id=' + productId).then(function(r) { return r.json(); }).then(function(d) {
+            var memberWlIds = d.watchlist_ids || [];
+            if (memberWlIds.length > 0) {
+                $wlSelect.value = memberWlIds[0];
+            } else if (wlAllLists.length === 1) {
+                $wlSelect.value = wlAllLists[0].id;
+            }
+            checkPopupState();
+        }).catch(function() { checkPopupState(); });
+    }
+
+    function closeWlPopup() {
+        $wlPopup.style.display = 'none';
+        wlPopupProductId = null;
+        wlPopupAnchorBtn = null;
+    }
+
+    $wlClose.addEventListener('click', closeWlPopup);
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeWlPopup(); });
+    document.addEventListener('click', function(e) {
+        if ($wlPopup.style.display === 'block'
+            && !$wlPopup.contains(e.target)
+            && !e.target.classList.contains('watchlist-btn')) {
+            closeWlPopup();
+        }
+    });
+
+    $wlSelect.addEventListener('change', checkPopupState);
+
+    // Create watchlist from popup
+    $wlCreate.addEventListener('click', function() {
+        var name = prompt('Name der neuen Watchlist:');
+        if (!name || !name.trim()) return;
+        fetch('/api/watchlists/create/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({name: name.trim()})
+        }).then(function(r) { return r.json(); }).then(function(wl) {
+            wlAllLists.push(wl);
+            populateWlPopupSelect();
+            $wlSelect.value = wl.id;
+            checkPopupState();
+            // Also refresh the filter dropdown
+            loadWatchlistDropdown();
+        });
+    });
+
+    // Toggle in popup
+    $wlToggle.addEventListener('click', function() {
+        var wlId = $wlSelect.value;
+        if (!wlId) { alert('Bitte zuerst eine Watchlist auswählen.'); return; }
+        if (!wlPopupProductId) return;
         fetch('/api/watchlist/toggle/', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-            body: JSON.stringify({product_id: productId, watchlist_id: selectedWatchlistId})
-        }).then(r => r.json()).then(function(d) {
-            if (d.on_watchlist) {
-                watchlistIds.add(productId);
-                btn.innerHTML = '👁 remove';
-                btn.style.border = '1px solid #dc3545';
-                btn.style.color = '#dc3545';
-            } else {
-                watchlistIds.delete(productId);
-                btn.innerHTML = '👁 add';
-                btn.style.border = '1px solid #28a745';
-                btn.style.color = '#28a745';
+            body: JSON.stringify({product_id: wlPopupProductId, watchlist_id: wlId})
+        }).then(function(r) { return r.json(); }).then(function(d) {
+            updatePopupToggleBtn(d.on_watchlist);
+            // Update the row button
+            if (wlPopupAnchorBtn) {
+                if (d.on_watchlist) {
+                    watchlistIds.add(wlPopupProductId);
+                    wlPopupAnchorBtn.innerHTML = '👁 remove';
+                    wlPopupAnchorBtn.style.border = '1px solid #dc3545';
+                    wlPopupAnchorBtn.style.color = '#dc3545';
+                } else {
+                    watchlistIds.delete(wlPopupProductId);
+                    wlPopupAnchorBtn.innerHTML = '👁 add';
+                    wlPopupAnchorBtn.style.border = '1px solid #28a745';
+                    wlPopupAnchorBtn.style.color = '#28a745';
+                }
             }
         });
-    }
+    });
+
+    // Pre-load watchlist names
+    loadAllWatchlists();
 
     function loadLatestScrapeContext() {
         return fetch('/api/scrape-results/?status=success&ordering=-scraped_at&page_size=1')
@@ -643,12 +786,13 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         return v ? decodeURIComponent(v[2]) : '';
     }
 
-    // Watchlist button click delegation
+    // Watchlist button click delegation — open popup
     document.getElementById('products-body').addEventListener('click', function(e) {
         var btn = e.target.closest('.watchlist-btn');
         if (!btn) return;
+        e.stopPropagation();
         var pid = parseInt(btn.getAttribute('data-product-id'));
-        if (pid) toggleWatchlist(pid, btn);
+        if (pid) openWlPopup(pid, btn);
     });
 
     // Build estimated monthly sales cell — show all available sources
