@@ -173,6 +173,7 @@ WEEKLY_DASHBOARD_EMAIL_TO = [
     for addr in os.getenv('WEEKLY_DASHBOARD_EMAIL_TO', '').split(',')
     if addr.strip()
 ]
+MARKETRADAR_BASE_URL = os.getenv('MARKETRADAR_BASE_URL', 'http://localhost:8000')
 
 # Scraper infrastructure
 SCRAPER_MAX_RETRIES = int(os.getenv('SCRAPER_MAX_RETRIES', '3'))

@@ -89,6 +89,12 @@ class Command(BaseCommand):
             return [addr.strip() for addr in cli_to.split(",") if addr.strip()]
         return list(getattr(settings, "WEEKLY_DASHBOARD_EMAIL_TO", []))
 
+    def _get_product_image_url(self, product) -> str:
+        """Extract product image URL from extra_data thumbnail field if available."""
+        if hasattr(product, 'extra_data') and product.extra_data:
+            return product.extra_data.get('thumbnail', '')
+        return ''
+
     def _collect_dashboard_data(
         self,
         *,
@@ -114,6 +120,7 @@ class Command(BaseCommand):
                     "platform": product.platform.name if product.platform else "",
                     "price": float(product.price) if product.price is not None else None,
                     "relevance_score": score,
+                    "image_url": self._get_product_image_url(product),
                 }
             )
             if len(new_competitors) >= limit:
@@ -158,6 +165,7 @@ class Command(BaseCommand):
                 "rank_previous": rank_previous,
                 "rank": rank_now,
                 "rank_delta": rank_delta,
+                "image_url": self._get_product_image_url(product),
             }
             if rank_delta < 0:
                 rank_climbers.append(item)
@@ -223,6 +231,7 @@ class Command(BaseCommand):
                 "price": float(snap.price),
                 "price_delta": float(delta),
                 "price_delta_pct": round(float(delta) / float(previous.price) * 100, 1),
+                "image_url": self._get_product_image_url(product),
             }
 
             if delta > 0 and len(price_increases) < limit:
@@ -302,20 +311,19 @@ class Command(BaseCommand):
         return "\n".join(lines)
 
     def _render_html(self, data: dict, days: int) -> str:
-        def _item_box(title: str, subtitle: str = "", subtitle_color: str = "#6b7280") -> str:
+        base_url = getattr(settings, 'MARKETRADAR_BASE_URL', 'http://localhost:8000').rstrip('/')
+        
+        def _item_box(title: str, subtitle: str = "", subtitle_color: str = "#6b7280", image_url: str = "") -> str:
+            image_html = ""
+            if image_url:
+                image_html = f"""<tr><td style='padding:10px 14px 0 14px;'><img src='{image_url}' alt='Product' style='max-width:100%;height:auto;display:block;border-radius:4px;max-height:120px;'/></td></tr>"""
+            
             subtitle_html = (
-                f"<div style='margin-top:3px;color:{subtitle_color};font-size:12px;line-height:1.35;'>{subtitle}</div>"
+                f"<div style='margin-top:4px;color:{subtitle_color};font-size:13px;line-height:1.4;'>{subtitle}</div>"
                 if subtitle
                 else ""
             )
-            return (
-                "<tr>"
-                "<td style='padding:10px 12px;border-bottom:1px solid #ebeff5;'>"
-                f"<div style='font-size:15px;line-height:1.35;color:#0f2d52;font-weight:600;'>{title}</div>"
-                f"{subtitle_html}"
-                "</td>"
-                "</tr>"
-            )
+            return f"""<tr><td style='padding:{"10px" if image_html else "12px"} 14px;border-bottom:1px solid #e5ecf5;'>{("<table role='presentation' width='100%' cellspacing='0' cellpadding='0' border='0' style='border-collapse:collapse;'>" + image_html + "</table>") if image_html else ""}<div style='font-size:15px;line-height:1.4;color:#0f2d52;font-weight:600;margin-top:{"8px" if image_html else "0px"};'>{title}</div>{subtitle_html}</td></tr>"""
 
         new_items = data["new_competitors"][:8]
         if new_items:
@@ -323,6 +331,7 @@ class Command(BaseCommand):
                 _item_box(
                     title=f"📦 {item['name']} [{item['platform']}]",
                     subtitle=f"Preis: {item['price']}  |  Relevanz: {item['relevance_score']}",
+                    image_url=item.get('image_url', ''),
                 )
                 for item in new_items
             )
@@ -330,7 +339,7 @@ class Command(BaseCommand):
             new_rows = _item_box("Keine Einträge")
 
         rank_items = (
-            [("▲ AUFSTEIGER", item, "#16a34a") for item in data["rank_climbers"][:5]]
+            [("▲ AUFSTEIGER", item, "#15803d") for item in data["rank_climbers"][:5]]
             + [("▼ ABSTEIGER", item, "#dc2626") for item in data["rank_fallers"][:5]]
         )
         if rank_items:
@@ -339,6 +348,7 @@ class Command(BaseCommand):
                     title=f"{label} — {item['name']} [{item['platform']}]",
                     subtitle=f"Keyword: {item['keyword']}  |  {item['rank_previous']} → {item['rank']} (Δ {item['rank_delta']:+d})",
                     subtitle_color=color,
+                    image_url=item.get('image_url', ''),
                 )
                 for label, item, color in rank_items
             )
@@ -346,8 +356,8 @@ class Command(BaseCommand):
             rank_rows = _item_box("Keine Einträge")
 
         price_items = (
-            [("▲ TEURER GEWORDEN", item, "#dc2626") for item in data["price_increases"][:5]]
-            + [("▼ GÜNSTIGER GEWORDEN", item, "#16a34a") for item in data["price_decreases"][:5]]
+            [("▲ TEURER GEWORDEN", item, "#b91c1c") for item in data["price_increases"][:5]]
+            + [("▼ GÜNSTIGER GEWORDEN", item, "#15803d") for item in data["price_decreases"][:5]]
         )
         if price_items:
             price_rows = "".join(
@@ -355,6 +365,7 @@ class Command(BaseCommand):
                     title=f"{label} — {item['name']} [{item['platform']}]",
                     subtitle=f"{item['price_previous']} € → {item['price']} € ({item['price_delta_pct']}%)",
                     subtitle_color=color,
+                    image_url=item.get('image_url', ''),
                 )
                 for label, item, color in price_items
             )
@@ -363,34 +374,52 @@ class Command(BaseCommand):
 
         return f"""
 <html>
-  <body style="margin:0;padding:12px;background:#eef2f7;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+  <body style="margin:0;padding:14px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
       <tr>
         <td align="center" style="padding:0;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:1600px;border-collapse:separate;border-spacing:0;">
             <tr>
-              <td style="padding:0 8px 12px 8px;">
-                <div style="font-size:48px;line-height:1.1;font-weight:800;color:#1f2d63;">MarketRadar Weekly Dashboard ({days} Tage)</div>
+              <td style="padding:0 12px 16px 12px;">
+                <div style="font-size:40px;line-height:1.15;font-weight:800;color:#0b2e4d;letter-spacing:-0.5px;">MarketRadar Weekly Dashboard ({days} Tage)</div>
               </td>
             </tr>
 
             <tr>
-              <td style="padding:0 8px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;border-spacing:14px 0;">
+              <td style="padding:0 12px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;border-spacing:16px 0;">
                   <tr>
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#0b4f7d;color:#ffffff;font-size:34px;font-weight:700;">📋 Neue Konkurrenten</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{new_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#0b4f7d;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">📋 Neue Konkurrenten</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{new_rows}</table>
+                      </div>
                     </td>
 
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#1f66c2;color:#ffffff;font-size:34px;font-weight:700;">📈 Rank-Bewegungen</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{rank_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#1f66c2;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">📈 Rank-Bewegungen</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{rank_rows}</table>
+                      </div>
                     </td>
 
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#b95f08;color:#ffffff;font-size:34px;font-weight:700;">💰 Preis-Änderungen</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{price_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#b95f08;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">💰 Preis-Änderungen</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{price_rows}</table>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:16px 12px 0 12px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                  <tr>
+                    <td align="center" style="padding:0;">
+                      <a href="{base_url}/" style="display:inline-block;padding:12px 28px;background:#1f66c2;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600;border:none;cursor:pointer;">Zur Demo öffnen →</a>
                     </td>
                   </tr>
                 </table>
