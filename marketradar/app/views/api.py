@@ -713,6 +713,36 @@ def firecrawl_account(request):
         return Response({"error": str(exc)}, status=502)
 
 
+@api_view(["GET"])
+def api_keys_status(request):
+    """Return configured API key availability (masked), without exposing secrets."""
+    from django.conf import settings as django_settings
+
+    def _mask(value: str) -> str:
+        token = (value or "").strip()
+        if not token:
+            return ""
+        if len(token) <= 8:
+            return token[:2] + "***"
+        return f"{token[:4]}***{token[-4:]}"
+
+    keys = {
+        "SERPAPI_KEY": getattr(django_settings, "SERPAPI_KEY", ""),
+        "FIRECRAWL_API_KEY": getattr(django_settings, "FIRECRAWL_API_KEY", ""),
+        "APIFY_TOKEN": getattr(django_settings, "APIFY_TOKEN", ""),
+        "RESEND_API_KEY": getattr(django_settings, "RESEND_API_KEY", ""),
+    }
+
+    response = {
+        name: {
+            "configured": bool((raw or "").strip()),
+            "masked": _mask(raw),
+        }
+        for name, raw in keys.items()
+    }
+    return Response(response)
+
+
 # ------------------------------------------------------------------
 # Watchlists (named collections)
 # ------------------------------------------------------------------
@@ -1371,6 +1401,22 @@ def product_groups_list(request):
             "total_reviews": sum(g["review_counts"]) if g["review_counts"] else None,
             "last_seen_at": g["last_seen_at"],
         })
+
+    # Variant-count filter
+    variant_min = request.query_params.get("variant_min", "").strip()
+    variant_max = request.query_params.get("variant_max", "").strip()
+    if variant_min:
+        try:
+            v = int(variant_min)
+            items = [i for i in items if i["variant_count"] >= v]
+        except ValueError:
+            pass
+    if variant_max:
+        try:
+            v = int(variant_max)
+            items = [i for i in items if i["variant_count"] <= v]
+        except ValueError:
+            pass
 
     # Ordering
     ordering = request.query_params.get("ordering", "-last_seen_at").strip()

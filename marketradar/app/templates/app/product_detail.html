@@ -283,7 +283,7 @@
 <!-- ═══════ Header ═══════ -->
 <div class="profile-header" id="profileHeader">
     <div class="profile-breadcrumb" style="display:flex;align-items:center;gap:0.75rem;">
-        <a href="{% url 'page-explorer' %}" onclick="if(document.referrer&&new URL(document.referrer).origin===location.origin){event.preventDefault();event.stopPropagation();history.back()}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);text-decoration:none;font-size:0.8rem;font-weight:600;transition:background 0.15s;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">← Zurück</a>
+        <a href="{% url 'page-explorer' %}" onclick="if(history.length>1){event.preventDefault();history.back()}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);text-decoration:none;font-size:0.8rem;font-weight:600;transition:background 0.15s;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">← Zurück</a>
         <span style="color:rgba(255,255,255,0.4);">&rsaquo;</span>
         <span id="breadcrumbName">Produkt</span>
     </div>
@@ -292,11 +292,12 @@
         <div class="profile-title" id="profileTitle">Wird geladen …</div>
         <div class="profile-badges" id="profileBadges"></div>
     </div>
+    <div id="profileActions" style="display:none;margin-top:0.6rem;gap:0.5rem;align-items:center;flex-wrap:wrap;"></div>
     <a class="profile-link" id="profileLink" href="#" target="_blank" rel="noopener">
         → Auf der Plattform ansehen ↗
     </a>
-    <!-- Platform banners row -->
-    <div class="platform-banners" id="platformBanners" style="display:none;"></div>
+    <!-- Platform banners row (hidden, cross-platform table still loaded via JS) -->
+    <div class="platform-banners" id="platformBanners" style="display:none !important;"></div>
 </div>
 
 <!-- ═══════ Body ═══════ -->
@@ -512,7 +513,13 @@
                 <span class="pbadge ${platformBadgeClass(platformName)}">${platformName}</span>
                 ${brandName ? `<span class="pbadge pbadge-brand">${brandName}</span>` : ''}
                 ${p.canonical_id ? `<a class="pbadge pbadge-canonical" href="/product/group/${p.canonical_id}/" title="Gruppen-Profil anzeigen" style="text-decoration:none;cursor:pointer;">${p.canonical_id} ↗</a>` : ''}
-                <select id="watchlistSelect" style="font-size:0.8rem;padding:2px 6px;border-radius:4px;border:1px solid #ccc;cursor:pointer;">
+            `;
+
+            // Action buttons row (below title)
+            const $actions = document.getElementById('profileActions');
+            $actions.style.display = 'flex';
+            $actions.innerHTML = `
+                <select id="watchlistSelect" style="font-size:0.8rem;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:rgba(255,255,255,0.15);color:#fff;cursor:pointer;">
                     <option value="">Watchlist…</option>
                 </select>
                 <button id="watchlistCreateBtn" style="background:var(--lavita-blue,#0d6efd);border:none;color:#fff;cursor:pointer;font-size:0.75rem;padding:3px 6px;border-radius:4px;" title="Neue Watchlist">＋</button>
@@ -704,7 +711,8 @@
             </a>`;
         }).join('');
 
-        $banners.style.display = 'flex';
+        // Banners are hidden — keep only for cross-platform table loading
+        // $banners.style.display = 'flex';
 
         // Also populate cross-platform table (only if there are siblings)
         if (crossItems.length > 0 && product.canonical_id) {

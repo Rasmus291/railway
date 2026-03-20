@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 from datetime import timedelta
+from html import escape as html_escape
 import json
 from urllib import error as urlerror
 from urllib import request as urlrequest
@@ -19,10 +21,19 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--to", default="", help="Comma-separated recipients")
-        parser.add_argument("--days", type=int, default=7, help="Lookback window in days")
-        parser.add_argument("--limit", type=int, default=5, help="Max items per section")
-        parser.add_argument("--relevance-min", type=int, default=1, help="Minimum relevance score")
+        parser.add_argument("--days", type=int, default=0, help="Legacy global lookback override in days (0 = use widget defaults)")
+        parser.add_argument("--limit", type=int, default=0, help="Legacy global limit override (0 = use widget defaults)")
+        parser.add_argument("--relevance-min", type=int, default=0, help="Legacy global relevance override (0 = use widget defaults)")
+        parser.add_argument("--new-days", type=int, default=3, help="New competitors lookback days (dashboard default: 3)")
+        parser.add_argument("--new-limit", type=int, default=10, help="New competitors max items (dashboard default: 10)")
+        parser.add_argument("--new-relevance-min", type=int, default=4, help="New competitors minimum relevance (dashboard default: 4)")
+        parser.add_argument("--rank-days", type=int, default=7, help="Rank movers lookback days (dashboard default: 7)")
+        parser.add_argument("--rank-limit", type=int, default=5, help="Rank movers max items per direction (dashboard default: 5)")
+        parser.add_argument("--rank-relevance-min", type=int, default=1, help="Rank movers minimum relevance (dashboard default: 1)")
         parser.add_argument("--rank-min-delta", type=int, default=5, help="Minimum absolute rank delta")
+        parser.add_argument("--price-days", type=int, default=7, help="Price movers lookback days (dashboard default: 7)")
+        parser.add_argument("--price-limit", type=int, default=5, help="Price movers max items per direction (dashboard default: 5)")
+        parser.add_argument("--price-relevance-min", type=int, default=1, help="Price movers minimum relevance (dashboard default: 1)")
         parser.add_argument("--price-min-pct", type=float, default=15.0, help="Minimum absolute price change in %")
         parser.add_argument(
             "--delivery",
@@ -37,29 +48,53 @@ class Command(BaseCommand):
         if not recipients:
             raise CommandError("No recipients configured. Set WEEKLY_DASHBOARD_EMAIL_TO or pass --to.")
 
-        days = max(1, int(options["days"]))
-        limit = max(1, int(options["limit"]))
-        relevance_min = int(options["relevance_min"])
+        legacy_days = int(options["days"])
+        legacy_limit = int(options["limit"])
+        legacy_relevance_min = int(options["relevance_min"])
+
+        new_days = max(1, legacy_days if legacy_days > 0 else int(options["new_days"]))
+        rank_days = max(1, legacy_days if legacy_days > 0 else int(options["rank_days"]))
+        price_days = max(1, legacy_days if legacy_days > 0 else int(options["price_days"]))
+
+        new_limit = max(1, legacy_limit if legacy_limit > 0 else int(options["new_limit"]))
+        rank_limit = max(1, legacy_limit if legacy_limit > 0 else int(options["rank_limit"]))
+        price_limit = max(1, legacy_limit if legacy_limit > 0 else int(options["price_limit"]))
+
+        new_relevance_min = legacy_relevance_min if legacy_relevance_min > 0 else int(options["new_relevance_min"])
+        rank_relevance_min = legacy_relevance_min if legacy_relevance_min > 0 else int(options["rank_relevance_min"])
+        price_relevance_min = legacy_relevance_min if legacy_relevance_min > 0 else int(options["price_relevance_min"])
         rank_min_delta = max(1, int(options["rank_min_delta"]))
         price_min_pct = float(options["price_min_pct"])
+        display_days = max(new_days, rank_days, price_days)
 
         data = self._collect_dashboard_data(
-            days=days,
-            limit=limit,
-            relevance_min=relevance_min,
+            new_days=new_days,
+            new_limit=new_limit,
+            new_relevance_min=new_relevance_min,
+            rank_days=rank_days,
+            rank_limit=rank_limit,
+            rank_relevance_min=rank_relevance_min,
             rank_min_delta=rank_min_delta,
+            price_days=price_days,
+            price_limit=price_limit,
+            price_relevance_min=price_relevance_min,
             price_min_pct=price_min_pct,
         )
 
         subject = f"MarketRadar Weekly Dashboard – {timezone.now():%Y-%m-%d}"
-        text_body = self._render_text(data, days)
-        html_body = self._render_html(data, days)
+        text_body = self._render_text(data, display_days)
+        html_body = self._render_html(data, display_days)
         delivery_mode = (options["delivery"] or getattr(settings, "EMAIL_DELIVERY_MODE", "smtp")).strip().lower()
 
         if options["dry_run"]:
             self.stdout.write(self.style.SUCCESS("Dry run successful. No email sent."))
             self.stdout.write(f"Delivery mode: {delivery_mode}")
             self.stdout.write(f"Recipients: {', '.join(recipients)}")
+            self.stdout.write(
+                f"Widget params: new(days={new_days},limit={new_limit},rel>={new_relevance_min}), "
+                f"rank(days={rank_days},limit={rank_limit},rel>={rank_relevance_min},min_delta={rank_min_delta}), "
+                f"price(days={price_days},limit={price_limit},rel>={price_relevance_min},min_pct={price_min_pct})"
+            )
             self.stdout.write(text_body)
             return
 
@@ -89,23 +124,80 @@ class Command(BaseCommand):
             return [addr.strip() for addr in cli_to.split(",") if addr.strip()]
         return list(getattr(settings, "WEEKLY_DASHBOARD_EMAIL_TO", []))
 
+    def _get_product_image_url(self, product) -> str:
+        """Extract a best-effort product image URL from known extra_data fields."""
+        if not hasattr(product, "extra_data") or not product.extra_data:
+            return ""
+
+        data = product.extra_data
+        thumbnail = data.get("thumbnail")
+        if isinstance(thumbnail, str) and thumbnail.strip():
+            return thumbnail.strip()
+
+        image = data.get("image")
+        if isinstance(image, str) and image.strip():
+            return image.strip()
+
+        images = data.get("images")
+        if isinstance(images, list):
+            for candidate in images:
+                if isinstance(candidate, str) and candidate.strip():
+                    return candidate.strip()
+
+        return ""
+
+    def _inline_image_src(self, image_url: str) -> str:
+        image_url = (image_url or "").strip()
+        if not image_url:
+            return ""
+        if image_url.startswith("//"):
+            image_url = f"https:{image_url}"
+        if not image_url.startswith(("http://", "https://")):
+            return ""
+
+        req = urlrequest.Request(
+            image_url,
+            headers={
+                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                "User-Agent": "marketradar/1.0",
+            },
+        )
+        try:
+            with urlrequest.urlopen(req, timeout=10) as resp:
+                content_type = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip()
+                payload = resp.read(1024 * 1024)
+                if not payload:
+                    return ""
+                b64 = base64.b64encode(payload).decode("ascii")
+                return f"data:{content_type};base64,{b64}"
+        except Exception:
+            return ""
+
     def _collect_dashboard_data(
         self,
         *,
-        days: int,
-        limit: int,
-        relevance_min: int,
+        new_days: int,
+        new_limit: int,
+        new_relevance_min: int,
+        rank_days: int,
+        rank_limit: int,
+        rank_relevance_min: int,
         rank_min_delta: int,
+        price_days: int,
+        price_limit: int,
+        price_relevance_min: int,
         price_min_pct: float,
     ) -> dict:
-        cutoff = timezone.now() - timedelta(days=days)
+        new_cutoff = timezone.now() - timedelta(days=new_days)
+        rank_cutoff = timezone.now() - timedelta(days=rank_days)
+        price_cutoff = timezone.now() - timedelta(days=price_days)
 
         new_competitors = []
         for product in Product.objects.order_by("-first_seen_at").select_related("platform"):
-            if product.first_seen_at < cutoff:
+            if product.first_seen_at < new_cutoff:
                 break
             score = effective_score(product)
-            if score < relevance_min:
+            if score < new_relevance_min:
                 continue
             new_competitors.append(
                 {
@@ -114,13 +206,14 @@ class Command(BaseCommand):
                     "platform": product.platform.name if product.platform else "",
                     "price": float(product.price) if product.price is not None else None,
                     "relevance_score": score,
+                    "image_url": self._get_product_image_url(product),
                 }
             )
-            if len(new_competitors) >= limit:
+            if len(new_competitors) >= new_limit:
                 break
 
         snaps = (
-            KeywordRankSnapshot.objects.filter(captured_at__gte=cutoff)
+            KeywordRankSnapshot.objects.filter(captured_at__gte=rank_cutoff)
             .select_related("product", "product__platform")
             .order_by("product_id", "keyword", "captured_at")
         )
@@ -143,7 +236,7 @@ class Command(BaseCommand):
         rank_fallers: list[dict] = []
         for row in pair_bounds.values():
             product = row["product"]
-            if effective_score(product) < relevance_min:
+            if effective_score(product) < rank_relevance_min:
                 continue
             rank_previous = row["first_rank"]
             rank_now = row["last_rank"]
@@ -158,6 +251,7 @@ class Command(BaseCommand):
                 "rank_previous": rank_previous,
                 "rank": rank_now,
                 "rank_delta": rank_delta,
+                "image_url": self._get_product_image_url(product),
             }
             if rank_delta < 0:
                 rank_climbers.append(item)
@@ -174,7 +268,7 @@ class Command(BaseCommand):
         price_snaps = (
             ProductSnapshot.objects.filter(
                 scrape_result__isnull=False,
-                captured_at__gte=cutoff,
+                captured_at__gte=price_cutoff,
                 price__isnull=False,
                 product__isnull=False,
             )
@@ -188,7 +282,7 @@ class Command(BaseCommand):
                 continue
 
             product = snap.product
-            if effective_score(product) < relevance_min:
+            if effective_score(product) < price_relevance_min:
                 continue
 
             previous = (
@@ -223,14 +317,15 @@ class Command(BaseCommand):
                 "price": float(snap.price),
                 "price_delta": float(delta),
                 "price_delta_pct": round(float(delta) / float(previous.price) * 100, 1),
+                "image_url": self._get_product_image_url(product),
             }
 
-            if delta > 0 and len(price_increases) < limit:
+            if delta > 0 and len(price_increases) < price_limit:
                 price_increases.append(item)
-            elif delta < 0 and len(price_decreases) < limit:
+            elif delta < 0 and len(price_decreases) < price_limit:
                 price_decreases.append(item)
 
-            if len(price_increases) >= limit and len(price_decreases) >= limit:
+            if len(price_increases) >= price_limit and len(price_decreases) >= price_limit:
                 break
 
         price_increases.sort(key=lambda item: item["price_delta"], reverse=True)
@@ -238,8 +333,8 @@ class Command(BaseCommand):
 
         return {
             "new_competitors": new_competitors,
-            "rank_climbers": rank_climbers[:limit],
-            "rank_fallers": rank_fallers[:limit],
+            "rank_climbers": rank_climbers[:rank_limit],
+            "rank_fallers": rank_fallers[:rank_limit],
             "price_increases": price_increases,
             "price_decreases": price_decreases,
         }
@@ -302,19 +397,33 @@ class Command(BaseCommand):
         return "\n".join(lines)
 
     def _render_html(self, data: dict, days: int) -> str:
-        def _item_box(title: str, subtitle: str = "", subtitle_color: str = "#6b7280") -> str:
+        base_url = getattr(settings, "MARKETRADAR_BASE_URL", "http://localhost:8000").rstrip("/")
+
+        def _item_box(title: str, subtitle: str = "", subtitle_color: str = "#6b7280", image_url: str = "") -> str:
+            safe_title = html_escape(str(title))
+            safe_subtitle = html_escape(str(subtitle)) if subtitle else ""
+            safe_subtitle_color = html_escape(str(subtitle_color), quote=True)
+            inline_image = self._inline_image_src(image_url)
+
+            image_html = ""
+            if inline_image:
+                image_html = (
+                    "<tr><td style='padding:10px 14px 0 14px;'>"
+                    f"<img src='{html_escape(inline_image, quote=True)}' alt='Product' style='width:72px;height:72px;object-fit:contain;display:block;border-radius:4px;border:1px solid #e5ecf5;background:#ffffff;'/>"
+                    "</td></tr>"
+                )
+
             subtitle_html = (
-                f"<div style='margin-top:3px;color:{subtitle_color};font-size:12px;line-height:1.35;'>{subtitle}</div>"
-                if subtitle
+                f"<div style='margin-top:4px;color:{safe_subtitle_color};font-size:13px;line-height:1.4;'>{safe_subtitle}</div>"
+                if safe_subtitle
                 else ""
             )
+
             return (
-                "<tr>"
-                "<td style='padding:10px 12px;border-bottom:1px solid #ebeff5;'>"
-                f"<div style='font-size:15px;line-height:1.35;color:#0f2d52;font-weight:600;'>{title}</div>"
-                f"{subtitle_html}"
-                "</td>"
-                "</tr>"
+                f"<tr><td style='padding:{'10px' if image_html else '12px'} 14px;border-bottom:1px solid #e5ecf5;'>"
+                f"{('<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"border-collapse:collapse;\">' + image_html + '</table>') if image_html else ''}"
+                f"<div style='font-size:15px;line-height:1.4;color:#0f2d52;font-weight:600;margin-top:{'8px' if image_html else '0px'};'>{safe_title}</div>"
+                f"{subtitle_html}</td></tr>"
             )
 
         new_items = data["new_competitors"][:8]
@@ -323,6 +432,7 @@ class Command(BaseCommand):
                 _item_box(
                     title=f"📦 {item['name']} [{item['platform']}]",
                     subtitle=f"Preis: {item['price']}  |  Relevanz: {item['relevance_score']}",
+                    image_url=item.get("image_url", ""),
                 )
                 for item in new_items
             )
@@ -330,7 +440,7 @@ class Command(BaseCommand):
             new_rows = _item_box("Keine Einträge")
 
         rank_items = (
-            [("▲ AUFSTEIGER", item, "#16a34a") for item in data["rank_climbers"][:5]]
+            [("▲ AUFSTEIGER", item, "#15803d") for item in data["rank_climbers"][:5]]
             + [("▼ ABSTEIGER", item, "#dc2626") for item in data["rank_fallers"][:5]]
         )
         if rank_items:
@@ -339,6 +449,7 @@ class Command(BaseCommand):
                     title=f"{label} — {item['name']} [{item['platform']}]",
                     subtitle=f"Keyword: {item['keyword']}  |  {item['rank_previous']} → {item['rank']} (Δ {item['rank_delta']:+d})",
                     subtitle_color=color,
+                    image_url=item.get("image_url", ""),
                 )
                 for label, item, color in rank_items
             )
@@ -346,8 +457,8 @@ class Command(BaseCommand):
             rank_rows = _item_box("Keine Einträge")
 
         price_items = (
-            [("▲ TEURER GEWORDEN", item, "#dc2626") for item in data["price_increases"][:5]]
-            + [("▼ GÜNSTIGER GEWORDEN", item, "#16a34a") for item in data["price_decreases"][:5]]
+            [("▲ TEURER GEWORDEN", item, "#b91c1c") for item in data["price_increases"][:5]]
+            + [("▼ GÜNSTIGER GEWORDEN", item, "#15803d") for item in data["price_decreases"][:5]]
         )
         if price_items:
             price_rows = "".join(
@@ -355,6 +466,7 @@ class Command(BaseCommand):
                     title=f"{label} — {item['name']} [{item['platform']}]",
                     subtitle=f"{item['price_previous']} € → {item['price']} € ({item['price_delta_pct']}%)",
                     subtitle_color=color,
+                    image_url=item.get("image_url", ""),
                 )
                 for label, item, color in price_items
             )
@@ -363,34 +475,52 @@ class Command(BaseCommand):
 
         return f"""
 <html>
-  <body style="margin:0;padding:12px;background:#eef2f7;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+  <body style="margin:0;padding:14px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
       <tr>
         <td align="center" style="padding:0;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:1600px;border-collapse:separate;border-spacing:0;">
             <tr>
-              <td style="padding:0 8px 12px 8px;">
-                <div style="font-size:48px;line-height:1.1;font-weight:800;color:#1f2d63;">MarketRadar Weekly Dashboard ({days} Tage)</div>
+              <td style="padding:0 12px 16px 12px;">
+                <div style="font-size:40px;line-height:1.15;font-weight:800;color:#0b2e4d;letter-spacing:-0.5px;">MarketRadar Weekly Dashboard ({days} Tage)</div>
               </td>
             </tr>
 
             <tr>
-              <td style="padding:0 8px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;border-spacing:14px 0;">
+              <td style="padding:0 12px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;border-spacing:16px 0;">
                   <tr>
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#0b4f7d;color:#ffffff;font-size:34px;font-weight:700;">📋 Neue Konkurrenten</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{new_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#0b4f7d;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">📋 Neue Konkurrenten</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{new_rows}</table>
+                      </div>
                     </td>
 
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#1f66c2;color:#ffffff;font-size:34px;font-weight:700;">📈 Rank-Bewegungen</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{rank_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#1f66c2;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">📈 Rank-Bewegungen</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{rank_rows}</table>
+                      </div>
                     </td>
 
-                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #dbe3ef;border-radius:8px;overflow:hidden;">
-                      <div style="padding:14px 16px;background:#b95f08;color:#ffffff;font-size:34px;font-weight:700;">💰 Preis-Änderungen</div>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{price_rows}</table>
+                    <td width="33.33%" valign="top" style="background:#ffffff;border:1px solid #d8e2ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+                      <div style="padding:16px 18px;background:#b95f08;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3px;">💰 Preis-Änderungen</div>
+                      <div style="max-height:500px;overflow-y:auto;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{price_rows}</table>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:16px 12px 0 12px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                  <tr>
+                    <td align="center" style="padding:0;">
+                      <a href="{html_escape(base_url + '/', quote=True)}" style="display:inline-block;padding:12px 28px;background:#1f66c2;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600;border:none;cursor:pointer;">Zur Demo öffnen →</a>
                     </td>
                   </tr>
                 </table>
