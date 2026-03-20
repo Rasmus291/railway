@@ -1402,6 +1402,22 @@ def product_groups_list(request):
             "last_seen_at": g["last_seen_at"],
         })
 
+    # Variant-count filter
+    variant_min = request.query_params.get("variant_min", "").strip()
+    variant_max = request.query_params.get("variant_max", "").strip()
+    if variant_min:
+        try:
+            v = int(variant_min)
+            items = [i for i in items if i["variant_count"] >= v]
+        except ValueError:
+            pass
+    if variant_max:
+        try:
+            v = int(variant_max)
+            items = [i for i in items if i["variant_count"] <= v]
+        except ValueError:
+            pass
+
     # Ordering
     ordering = request.query_params.get("ordering", "-last_seen_at").strip()
     reverse = ordering.startswith("-")

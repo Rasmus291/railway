@@ -89,6 +89,22 @@
 }
 .filter-chip select option { color: #222; background: #fff; }
 
+/* ── Variant filter buttons ── */
+.variant-btn {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.3);
+    color: rgba(255,255,255,0.7);
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+.variant-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+.variant-btn.active { background: var(--lavita-orange); color: #fff; border-color: var(--lavita-orange); }
+
 /* ── Stats bar ── */
 .explorer-stats {
     display: flex;
@@ -563,6 +579,11 @@
                 <option value="4">Sehr streng</option>
             </select>
         </div>
+        <div class="filter-chip" id="chip-variants" style="display:inline-flex;gap:2px;">
+            <button type="button" class="variant-btn active" data-variant="all">Alle</button>
+            <button type="button" class="variant-btn" data-variant="1">1 Variante</button>
+            <button type="button" class="variant-btn" data-variant="2+">2+ Varianten</button>
+        </div>
     </div>
 </div>
 
@@ -646,6 +667,18 @@
     const $platform   = document.getElementById('filterPlatform');
     const $sort       = document.getElementById('filterSort');
     const $relevance  = document.getElementById('filterRelevance');
+
+    // Variant filter state
+    let variantFilter = 'all';  // 'all' | '1' | '2+'
+    const $variantBtns = document.querySelectorAll('.variant-btn');
+    $variantBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            $variantBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            variantFilter = btn.dataset.variant;
+            loadProducts(1);
+        });
+    });
 
     // ── Stats ──
     const $statTotal     = document.getElementById('statTotal');
@@ -779,7 +812,8 @@
             sort: $sort.value,
             relevance: $relevance.value,
             page: currentPage,
-            view: $viewMode.value
+            view: $viewMode.value,
+            variants: variantFilter
         };
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
@@ -791,6 +825,7 @@
         if (state.relevance !== '')                p.set('relevance_min', state.relevance);
         if (state.page > 1)                        p.set('page', state.page);
         if (state.view !== 'tiles')                p.set('view', state.view);
+        if (state.variants && state.variants !== 'all') p.set('variants', state.variants);
         const qs = p.toString();
         history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
     }
@@ -807,7 +842,8 @@
                 sort: urlP.get('ordering') || '-last_seen_at',
                 relevance: urlP.has('relevance_min') ? urlP.get('relevance_min') : '1',
                 page: parseInt(urlP.get('page')) || 1,
-                view: urlP.get('view') || 'tiles'
+                view: urlP.get('view') || 'tiles',
+                variants: urlP.get('variants') || 'all'
             };
         } else {
             const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -822,6 +858,11 @@
             $sort.value      = state.sort || '-last_seen_at';
             $relevance.value = state.relevance != null ? state.relevance : '1';
             $viewMode.value  = state.view || 'tiles';
+            // Restore variant filter
+            variantFilter = state.variants || 'all';
+            $variantBtns.forEach(b => {
+                b.classList.toggle('active', b.dataset.variant === variantFilter);
+            });
             return state.page || 1;
         }
         return 1;
@@ -850,6 +891,8 @@
         if ($platform.value)    params.set('platform', $platform.value);
         if ($sort.value)        params.set('ordering', $sort.value);
         if ($relevance.value !== '') params.set('relevance_min', $relevance.value);
+        if (variantFilter === '1') { params.set('variant_min', '1'); params.set('variant_max', '1'); }
+        else if (variantFilter === '2+') { params.set('variant_min', '2'); }
 
         try {
             const resp = await fetch(`${API_BASE}?${params}`);
