@@ -43,14 +43,35 @@ _IMG_RE = re.compile(r'!\[([^\]]*)\]\(([^)]+)\)')
 _LINKED_IMG_RE = re.compile(
     r'\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)',
 )
+# Multi-line linked image: [![alt](img)...content...](product_url)
+# Used by sites (e.g. DocMorris) where product cards span multiple lines.
+_MULTILINE_LINKED_IMG_RE = re.compile(
+    r'\[!\[([^\]]*)\]\(([^)]+)\)([\s\S]*?)\]\(([^)]+)\)',
+)
 
 # ── Navigation URL path segments to exclude ─────────────────────────
 _NAV_FIRST_SEGMENTS = frozenset({
-    'impressum', 'kontakt', 'agb', 'datenschutz', 'warenkorb', 'cart',
-    'login', 'register', 'registrieren', 'konto', 'account', 'about',
-    'ueber-uns', 'hilfe', 'help', 'faq', 'versand', 'shipping',
-    'payment', 'bezahlung', 'newsletter', 'presse', 'jobs', 'karriere',
-    'sitemap', 'cookie', 'privacy', 'terms',
+    'impressum', 'kontakt', 'kontaktformular', 'agb', 'datenschutz',
+    'warenkorb', 'cart', 'login', 'register', 'registrieren', 'konto',
+    'account', 'about', 'ueber-uns', 'hilfe', 'help', 'faq', 'versand',
+    'shipping', 'payment', 'bezahlung', 'newsletter', 'presse', 'jobs',
+    'karriere', 'sitemap', 'cookie', 'privacy', 'terms',
+    # Common category / editorial / landing page segments
+    'ratgeber', 'magazin', 'marken', 'angebote', 'lp', 'rezepte',
+    'search', 'suche', 'kategorie', 'kategorien', 'service',
+    'blog', 'news', 'aktionen', 'gutschein', 'gutscheine',
+    'wunschliste', 'wishlist', 'merkliste',
+})
+
+# ── Non-product link names to exclude ────────────────────────────
+_JUNK_NAMES = frozenset({
+    'bannerbild', 'banner', 'n\xe4chste seite', 'nächste seite',
+    'vorherige seite', 'mehr anzeigen', 'alle anzeigen',
+    'kategorien', 'kategorie', 'magazin', 'angebote', 'kontakt',
+    'videoberatung', 'rezept-bonus', 'rezept-abo', 'freiumschl\xe4ge',
+    'freiumschläge', 'next page', 'previous page', 'load more',
+    'alle produkte', 'mehr erfahren', 'jetzt entdecken',
+    'kostenlose lieferung', 'newsletter',
 })
 
 # ── Fuzzy-merge stopwords ───────────────────────────────────────────
@@ -61,6 +82,141 @@ _STOPWORDS = frozenset({
 })
 
 
+def _safe_float(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+# =====================================================================
+# Multi-line linked image extraction
+# =====================================================================
+
+def _extract_multiline_linked_images(
+    markdown: str,
+    domain: str = "",
+    product_url_regex: str | None = None,
+) -> list[dict]:
+    """Extract products from multi-line linked images.
+
+    Some sites render product cards as markdown links spanning multiple
+    lines with ``\\`` continuations::
+
+        [![Product Name](img_url)\\\\
+        \\\\
+        Product Name\\\\
+        \\\\
+        200 St • Tabletten\\\\
+        ...
+        ~~16,41 €~~\\\\
+        ...
+        Verkaufspreis:13,99 €...](product_url "title")
+
+    The standard single-line regexes miss these.  This function scans
+    the full markdown text and extracts name, image, URL, price, and
+    review count from each match.
+    """
+    products: list[dict] = []
+    seen_urls: set[str] = set()
+
+    for m in _MULTILINE_LINKED_IMG_RE.finditer(markdown):
+        alt_text = m.group(1).strip()
+        img_url = m.group(2).strip()
+        middle = m.group(3)
+        raw_url = m.group(4).strip().split('"')[0].strip().rstrip(')')
+
+        if not _is_product_url(raw_url, domain, product_url_regex):
+            continue
+        if raw_url in seen_urls:
+            continue
+        if not alt_text or len(alt_text) < 3 or _is_junk_name(alt_text):
+            continue
+
+        seen_urls.add(raw_url)
+
+        # Parse price, rating, review count from middle content
+        price = None
+        price_old = None
+        rating = None
+        review_count = None
+
+        pm = _PRICE_RE.search(middle)
+        if pm:
+            price = _safe_float(pm.group(1).replace(',', '.'))
+        opm = _OLD_PRICE_RE.search(middle)
+        if opm:
+            price_old = _safe_float(opm.group(1).replace(',', '.'))
+        # Strikethrough price: ~~16,41 €~~
+        strike_m = re.search(r'~~(\d+[.,]\d{2})\s*€~~', middle)
+        if strike_m:
+            price_old = _safe_float(strike_m.group(1).replace(',', '.'))
+        # "Verkaufspreis:" line often has the actual price
+        vp_m = re.search(r'Verkaufspreis\s*:?\s*(\d+[.,]\d{2})\s*€', middle)
+        if vp_m:
+            price = _safe_float(vp_m.group(1).replace(',', '.'))
+        rm = _RATING_RE.search(middle)
+        if rm:
+            rating = _safe_float(
+                (rm.group(1) or rm.group(2) or rm.group(3)).replace(',', '.')
+            )
+        rcm = _REVIEW_COUNT_RE.search(middle)
+        if rcm:
+            review_count = int(rcm.group(1))
+        elif not rating:
+            # DocMorris uses standalone (156) for review count
+            paren_m = re.search(r'\((\d+)\)', middle)
+            if paren_m:
+                review_count = int(paren_m.group(1))
+
+        products.append({
+            'name': alt_text,
+            'url': raw_url,
+            'price': price,
+            'price_old': price_old,
+            'rating': rating,
+            'review_count': review_count,
+            'image_url': img_url,
+        })
+
+    return products
+
+
+# ── HTML rating extraction ──────────────────────────────────────────
+
+_ARIA_RATING_RE = re.compile(
+    r'aria-label="(\d+[.,]\d+)\s+von\s+5\s+Sternen\s+\((\d+)\s+Bewertungen?\)"',
+    re.IGNORECASE,
+)
+
+
+def _enrich_ratings_from_html(products: list[dict], html: str) -> None:
+    """Add ratings from HTML aria-label attributes to parsed products.
+
+    Sites like DocMorris render star ratings as SVG with
+    ``aria-label="4.79 von 5 Sternen (156 Bewertungen)"``.
+    This function extracts those values and merges them into the
+    product list by matching on ``review_count``.
+    """
+    if not html:
+        return
+
+    # Build lookup: review_count → rating
+    rating_map: dict[int, float] = {}
+    for m in _ARIA_RATING_RE.finditer(html):
+        rating = float(m.group(1).replace(',', '.'))
+        count = int(m.group(2))
+        rating_map[count] = rating
+
+    if not rating_map:
+        return
+
+    for product in products:
+        rc = product.get('review_count')
+        if rc and rc in rating_map and not product.get('rating'):
+            product['rating'] = rating_map[rc]
+
+
 # =====================================================================
 # Public API
 # =====================================================================
@@ -69,6 +225,7 @@ def parse_products_from_markdown(
     markdown: str,
     domain: str = "",
     product_url_regex: str | None = None,
+    html: str = "",
 ) -> list[dict]:
     """Extract products from markdown using link-based parsing.
 
@@ -80,11 +237,20 @@ def parse_products_from_markdown(
         domain: Website domain for filtering links
             (e.g. ``"www.shop-apotheke.com"``).
         product_url_regex: Optional regex that product URLs must match.
+        html: Optional HTML from Firecrawl for enriching ratings.
 
     Returns:
         List of dicts with keys: ``name``, ``url``, ``price``,
         ``price_old``, ``rating``, ``review_count``, ``image_url``.
     """
+    # Pre-pass: extract multi-line linked images (e.g. DocMorris product cards)
+    multiline_products = _extract_multiline_linked_images(
+        markdown, domain, product_url_regex,
+    )
+    if multiline_products:
+        _enrich_ratings_from_html(multiline_products, html)
+        return multiline_products
+
     lines = markdown.split('\n')
 
     # Phase 1: extract linked images  [![alt](img)](url)
@@ -104,7 +270,7 @@ def parse_products_from_markdown(
 
     for line_num, (name, img_url, prod_url) in linked_images.items():
         name = re.sub(r'\*{1,2}|_{1,2}', '', name).strip()
-        if name and len(name) >= 3:
+        if name and len(name) >= 3 and not _is_junk_name(name):
             product_links.append((line_num, name, prod_url, img_url))
 
     for i, line in enumerate(lines):
@@ -116,7 +282,7 @@ def parse_products_from_markdown(
                 continue
             name = re.sub(r'\*{1,2}|_{1,2}', '', raw_name).strip()
             url = m.group(2).strip().split('"')[0].strip().rstrip(')')
-            if not name or len(name) < 3:
+            if not name or len(name) < 3 or _is_junk_name(name):
                 continue
             if _is_product_url(url, domain, product_url_regex):
                 product_links.append((i, name, url, ''))
@@ -523,11 +689,27 @@ def _is_product_url(
     if not path or len(path) < 3:
         return False
 
+    # Reject pagination / internal search links
+    qs = parsed.query.lower()
+    if 'page=' in qs and ('query=' in qs or 'q=' in qs or 'search' in path.lower()):
+        return False
+
     segments = path.lower().split('/')
     if segments and segments[0] in _NAV_FIRST_SEGMENTS:
         return False
 
     return True
+
+
+def _is_junk_name(name: str) -> bool:
+    """Return True if the name looks like a banner/navigation element."""
+    lower = name.strip().lower()
+    if lower in _JUNK_NAMES:
+        return True
+    # Very short generic names (< 4 chars) or names that are just icons/emojis
+    if len(lower) < 3:
+        return True
+    return False
 
 
 _UMLAUT_MAP = str.maketrans({

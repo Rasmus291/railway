@@ -172,13 +172,21 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         result = []
         for variant in variants:
             # Primary: count products tagged with this query variant
-            # Use json_each() for SQLite compatibility (no __contains on JSONField)
-            count = qs_base.filter(
-                pk__in=RawSQL(
-                    "SELECT id FROM app_product WHERE EXISTS "
-                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)",
-                    [variant],
+            from django.conf import settings as _settings
+            _engine = _settings.DATABASES['default']['ENGINE']
+            if 'postgresql' in _engine:
+                _sql = (
+                    "SELECT id FROM app_product WHERE "
+                    "extra_data IS NOT NULL AND "
+                    "EXISTS (SELECT 1 FROM jsonb_array_elements_text(extra_data->'found_via_queries') AS val WHERE val = %s)"
                 )
+            else:
+                _sql = (
+                    "SELECT id FROM app_product WHERE EXISTS "
+                    "(SELECT 1 FROM json_each(extra_data, '$.found_via_queries') WHERE value = %s)"
+                )
+            count = qs_base.filter(
+                pk__in=RawSQL(_sql, [variant])
             ).count()
 
             # Fallback: if no tagged products, use name-based matching

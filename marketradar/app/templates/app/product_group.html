@@ -211,14 +211,14 @@
   <!-- Loading state -->
   <div id="pg-loading" class="profile-loading">
     <div style="margin-bottom:1rem;">
-      <a href="{% url 'page-explorer' %}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:var(--lavita-tide-light,#e8edf1);color:var(--lavita-blumine-dark,#00497a);text-decoration:none;font-size:0.8rem;font-weight:600;">← Zurück</a>
+      <a href="{% url 'page-explorer' %}" onclick="if(document.referrer&&new URL(document.referrer).origin===location.origin){event.preventDefault();event.stopPropagation();history.back()}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:var(--lavita-tide-light,#e8edf1);color:var(--lavita-blumine-dark,#00497a);text-decoration:none;font-size:0.8rem;font-weight:600;cursor:pointer;">← Zurück</a>
     </div>
     <div class="spinner"></div><br>Lade Produkt-Profil…
   </div>
   <!-- Error state -->
   <div id="pg-error" class="profile-body" style="display:none">
     <div style="margin-bottom:1rem;">
-      <a href="{% url 'page-explorer' %}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:var(--lavita-tide-light,#e8edf1);color:var(--lavita-blumine-dark,#00497a);text-decoration:none;font-size:0.8rem;font-weight:600;">← Zurück</a>
+      <a href="{% url 'page-explorer' %}" onclick="if(document.referrer&&new URL(document.referrer).origin===location.origin){event.preventDefault();event.stopPropagation();history.back()}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:var(--lavita-tide-light,#e8edf1);color:var(--lavita-blumine-dark,#00497a);text-decoration:none;font-size:0.8rem;font-weight:600;cursor:pointer;">← Zurück</a>
     </div>
     <div class="error-box">
       <strong>Fehler:</strong> <span id="pg-error-msg"></span>
@@ -229,7 +229,7 @@
     <!-- Header -->
     <div class="profile-header">
       <div class="profile-breadcrumb" style="display:flex;align-items:center;gap:0.75rem;">
-        <a href="{% url 'page-explorer' %}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);text-decoration:none;font-size:0.8rem;font-weight:600;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">← Zurück</a>
+        <a href="{% url 'page-explorer' %}" onclick="if(document.referrer&&new URL(document.referrer).origin===location.origin){event.preventDefault();event.stopPropagation();history.back()}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.3rem 0.7rem;border-radius:16px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.85);text-decoration:none;font-size:0.8rem;font-weight:600;transition:background 0.15s;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">← Zurück</a>
         <span style="color:rgba(255,255,255,0.4);">&rsaquo;</span>
         <span>Gruppen-Profil</span>
       </div>

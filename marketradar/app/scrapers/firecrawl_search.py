@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 from urllib.parse import quote, urlparse
@@ -8,6 +7,7 @@ from urllib.parse import quote, urlparse
 from django.conf import settings
 
 from .base import BaseScraper
+from .external_id import stable_external_id
 from .dataclasses import ScrapedProduct
 from .registry import registry
 from ..relevance import score_product
@@ -593,9 +593,14 @@ class FirecrawlSearchScraper(BaseScraper):
                     {"type": "wait", "milliseconds": 3000},
                     {"type": "scroll", "direction": "down", "amount": 500},
                 ]
-            md = scrape_page_markdown(app, url, actions=actions)
+            result = scrape_page_markdown(
+                app, url, actions=actions, include_html=True,
+            )
+            md, html = result if isinstance(result, tuple) else (result, '')
             if md:
-                return parse_products_from_markdown(md, domain=domain)
+                return parse_products_from_markdown(
+                    md, domain=domain, html=html,
+                )
 
             # scrape_page_markdown logs warnings internally;
             # retry only on empty result when retries remain
@@ -609,10 +614,7 @@ class FirecrawlSearchScraper(BaseScraper):
     @staticmethod
     def _to_scraped_product(item: dict, page: int, domain: str) -> ScrapedProduct:
         url = item.get("url", "")
-        if url:
-            ext_id = hashlib.md5(url.encode()).hexdigest()[:16]
-        else:
-            ext_id = hashlib.md5(item.get("name", "").encode()).hexdigest()[:16]
+        ext_id = stable_external_id(url, item.get("name", ""))
 
         price = _safe_float(item.get("price"))
         if price is not None and price <= 0:

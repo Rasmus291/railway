@@ -97,6 +97,13 @@
             window.location.href = url.pathname + url.search + url.hash;
         }, 130);
     });
+
+    // Restore page from bfcache (browser back/forward)
+    window.addEventListener('pageshow', function(e) {
+        if (e.persisted) {
+            document.body.classList.remove('page-exit');
+        }
+    });
 })();
 </script>
 {% block extra_js %}{% endblock %}

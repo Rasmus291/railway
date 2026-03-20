@@ -19,6 +19,14 @@ class Platform(models.Model):
             "data loads before extraction. Uses ~5× more Firecrawl credits."
         ),
     )
+    product_url_regex = models.CharField(
+        max_length=500, blank=True, default="",
+        help_text=(
+            "Optional regex that product URLs must match. "
+            "Used to filter out category/navigation links during scraping. "
+            r"E.g. '/\d{5,}' for DocMorris (PDE numbers)."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
