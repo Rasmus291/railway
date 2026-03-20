@@ -20,11 +20,15 @@ from urllib.parse import urlparse
 logger = logging.getLogger(__name__)
 
 # ── Price patterns ───────────────────────────────────────────────────
-_PRICE_RE = re.compile(r'(?:ab\s+)?(\d+[.,]\d{2})\s*€')
+# &nbsp; is used by some shops (e.g. dm.de) between the number and €
+_PRICE_RE = re.compile(r'(?:ab\s+)?(\d+[.,]\d{2})(?:&nbsp;|\s)*€')
 _OLD_PRICE_RE = re.compile(
-    r'(?:UVP|statt|vorher|ehem\.?)\s*:?\s*(\d+[.,]\d{2})\s*€',
+    r'(?:UVP|statt|vorher|ehem\.?)\s*:?\s*(\d+[.,]\d{2})(?:&nbsp;|\s)*€',
     re.IGNORECASE,
 )
+# Fallback for shops that embed price in aria/sr-only text as "Preis: X,XX"
+# (used by dm.de, possibly others) — works even without the € symbol
+_ARIA_PRICE_RE = re.compile(r'[Pp]reis:\s*(\d+[.,]\d{2})')
 
 # ── Rating / review patterns ────────────────────────────────────────
 _RATING_RE = re.compile(
@@ -85,6 +89,13 @@ _STOPWORDS = frozenset({
 def _safe_float(value) -> float | None:
     try:
         return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(value) -> int | None:
+    try:
+        return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
 
@@ -217,6 +228,67 @@ def _enrich_ratings_from_html(products: list[dict], html: str) -> None:
             product['rating'] = rating_map[rc]
 
 
+def _enrich_prices_from_html(
+    products: list[dict],
+    html: str,
+    domain: str = "",
+    product_url_regex: str | None = None,
+) -> None:
+    """Enrich markdown-parsed products with price/rating data from HTML.
+
+    Used for JS-heavy shops (e.g. dm.de) where the Firecrawl markdown
+    contains product links but prices are only in the rendered HTML
+    (e.g. encoded as ``3,25&nbsp;€`` inside React component spans).
+
+    Matches products by URL (normalized: strips domain prefix and query
+    string so relative ``/path.html`` matches absolute
+    ``https://www.dm.de/path.html``).
+    """
+    if not html or not products:
+        return
+
+    html_items = extract_products_from_html(
+        html, domain=domain, product_url_regex=product_url_regex,
+    )
+    if not html_items:
+        return
+
+    # Build URL → item map; strip scheme+host for flexible matching
+    def _norm_url(u: str) -> str:
+        u = u.strip().rstrip('/')
+        if '://' in u:
+            # Keep only path+query
+            from urllib.parse import urlparse as _up
+            parsed = _up(u)
+            return (parsed.path or '').rstrip('/')
+        return u
+
+    url_data: dict[str, dict] = {}
+    for item in html_items:
+        key = _norm_url(item.get('url', ''))
+        if key:
+            url_data[key] = item
+
+    for product in products:
+        key = _norm_url(product.get('url', ''))
+        if not key:
+            continue
+        html_item = url_data.get(key)
+        if not html_item:
+            continue
+
+        if product.get('price') is None and html_item.get('price') is not None:
+            product['price'] = html_item['price']
+        if product.get('price_old') is None and html_item.get('price_old') is not None:
+            product['price_old'] = html_item['price_old']
+        if product.get('rating') is None and html_item.get('rating') is not None:
+            product['rating'] = html_item['rating']
+        if product.get('review_count') is None and html_item.get('review_count') is not None:
+            product['review_count'] = html_item['review_count']
+        if not product.get('image_url') and html_item.get('image_url'):
+            product['image_url'] = html_item['image_url']
+
+
 # =====================================================================
 # Public API
 # =====================================================================
@@ -249,6 +321,14 @@ def parse_products_from_markdown(
     )
     if multiline_products:
         _enrich_ratings_from_html(multiline_products, html)
+        # Also enrich prices from HTML if most products are missing price
+        # (e.g. dm.de renders prices only in JS-rendered HTML, not in markdown)
+        if html:
+            missing_price = sum(1 for p in multiline_products if p.get('price') is None)
+            if missing_price > len(multiline_products) // 2:
+                _enrich_prices_from_html(
+                    multiline_products, html, domain, product_url_regex,
+                )
         return multiline_products
 
     lines = markdown.split('\n')
@@ -290,7 +370,28 @@ def parse_products_from_markdown(
     product_links.sort(key=lambda x: x[0])
 
     if not product_links:
-        return parse_image_blocks(markdown)
+        image_products = parse_image_blocks(markdown)
+
+        # Fallback for JS-heavy shops: markdown may contain images/prices but no
+        # product links, while HTML still contains usable <a href> product URLs.
+        if html:
+            url_map = extract_product_urls_from_html(
+                html, domain=domain, product_url_regex=product_url_regex,
+            )
+            if image_products and url_map:
+                merged = merge_products_with_urls(image_products, url_map)
+                if merged:
+                    _enrich_ratings_from_html(merged, html)
+                    return merged
+
+            html_products = extract_products_from_html(
+                html, domain=domain, product_url_regex=product_url_regex,
+            )
+            if html_products:
+                _enrich_ratings_from_html(html_products, html)
+                return html_products
+
+        return image_products
 
     # Phase 3: extract nearby data for each product
     products: list[dict] = []
@@ -314,6 +415,15 @@ def parse_products_from_markdown(
         if img_url and not data.get('image_url'):
             data['image_url'] = img_url
         products.append(data)
+
+    # Phase 4: if HTML provided, enrich products missing price/rating from HTML.
+    # Needed for JS-heavy sites (e.g. dm.de) where markdown contains product
+    # links but prices are only in the rendered HTML (e.g. as &nbsp;€ spans).
+    if html and products:
+        missing_price = sum(1 for p in products if p.get('price') is None)
+        logger.debug("Phase 4: %d/%d products missing price", missing_price, len(products))
+        if missing_price > len(products) // 2:
+            _enrich_prices_from_html(products, html, domain, product_url_regex)
 
     return products
 
@@ -574,7 +684,7 @@ _HTML_LINK_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_TAG_RE = re.compile(r'<[^>]+>')
-_HTML_ENTITY_RE = re.compile(r'&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);')
+_HTML_ENTITY_RE = re.compile(r'&(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-fA-F]+);')
 
 
 def extract_product_urls_from_html(
@@ -610,6 +720,93 @@ def extract_product_urls_from_html(
             url_map[key] = href
 
     return url_map
+
+
+def extract_products_from_html(
+    html: str,
+    domain: str = '',
+    product_url_regex: str | None = None,
+) -> list[dict]:
+    """Extract minimal product rows directly from HTML link blocks."""
+    products: list[dict] = []
+    seen_urls: set[str] = set()
+
+    for m in _HTML_LINK_RE.finditer(html):
+        href = m.group(1).strip()
+        inner_html = m.group(2).strip()
+
+        if not _is_product_url(href, domain, product_url_regex):
+            continue
+
+        name = _HTML_TAG_RE.sub('', inner_html).strip()
+        name = _HTML_ENTITY_RE.sub(' ', name).strip()
+        name = re.sub(r'\s+', ' ', name).strip()
+        if not name or len(name) < 3 or _is_junk_name(name):
+            continue
+
+        if href in seen_urls:
+            continue
+        seen_urls.add(href)
+
+        window_start = max(0, m.start() - 500)
+        window_end = min(len(html), m.end() + 1500)
+        nearby = html[window_start:window_end]
+
+        price = None
+        price_old = None
+        rating = None
+        review_count = None
+
+        pm = _PRICE_RE.search(nearby)
+        if pm:
+            price = _safe_float(pm.group(1).replace(',', '.'))
+        else:
+            # Fallback: aria/sr-only text like "Preis: 3,25" (dm.de style)
+            apm = _ARIA_PRICE_RE.search(nearby)
+            if apm:
+                price = _safe_float(apm.group(1).replace(',', '.'))
+
+        po = _OLD_PRICE_RE.search(nearby)
+        if po:
+            price_old = _safe_float(po.group(1).replace(',', '.'))
+
+        rm = _RATING_RE.search(nearby)
+        if rm:
+            rating_raw = next((g for g in rm.groups() if g), None)
+            rating = _safe_float(rating_raw.replace(',', '.')) if rating_raw else None
+
+        # Fallback: aria/sr-only text like "X Sterne" (X,X von 5)
+        if rating is None:
+            stars_m = re.search(r'(\d[,.]?\d*)\s*(?:von\s*5\s*)?Sterne', nearby, re.IGNORECASE)
+            if stars_m:
+                rating = _safe_float(stars_m.group(1).replace(',', '.'))
+
+        cm = _REVIEW_COUNT_RE.search(nearby)
+        if cm:
+            review_count = _safe_int(cm.group(1))
+        else:
+            # Fallback: "X Bewertungen" plain text (no parens)
+            if review_count is None:
+                rv_m = re.search(r'(\d+)\s+Bewertungen?', nearby, re.IGNORECASE)
+                if rv_m:
+                    review_count = _safe_int(rv_m.group(1))
+
+        image_url = ''
+        img = re.search(r'<img[^>]+(?:data-src|src)=["\']([^"\']+)["\']', nearby, re.IGNORECASE)
+        if img:
+            image_url = img.group(1).strip()
+
+        products.append({
+            'name': name,
+            'url': href,
+            'price': price,
+            'price_old': price_old,
+            'rating': rating,
+            'review_count': review_count,
+            'image_url': image_url,
+        })
+
+    return products
 
 
 def scrape_page_markdown(
@@ -655,6 +852,16 @@ def scrape_page_markdown(
             return md, getattr(result, 'html', '') or ''
         return md
     except Exception as exc:
+        message = str(exc)
+        lower_message = message.lower()
+        if (
+            "insufficient credits" in lower_message
+            or "payment required" in lower_message
+            or "unauthorized" in lower_message
+            or "invalid api key" in lower_message
+        ):
+            raise RuntimeError(message) from exc
+
         logger.warning("Firecrawl scrape failed for %s: %s", url, exc)
         if include_html:
             return '', ''
