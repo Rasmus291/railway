@@ -841,10 +841,17 @@ def watchlists_list(request):
     from marketradar.app.models import Watchlist
 
     wls = Watchlist.objects.annotate(
-        entry_count=Count("entries")
+        entry_count=Count("entries"),
+        last_product_added=Max("entries__added_at"),
     ).order_by("name")
     data = [
-        {"id": w.id, "name": w.name, "entry_count": w.entry_count, "created_at": w.created_at}
+        {
+            "id": w.id,
+            "name": w.name,
+            "entry_count": w.entry_count,
+            "created_at": w.created_at,
+            "last_product_added": w.last_product_added,
+        }
         for w in wls
     ]
     return Response(data)
@@ -1917,3 +1924,90 @@ def dashboard_price_movers(request):
     decreases.sort(key=lambda x: x["price_delta"])
 
     return Response({"increases": increases, "decreases": decreases, "days": days})
+
+
+# ------------------------------------------------------------------
+# Potential matches  (cross-platform products that SHOULD share canonical_id)
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def potential_matches(request):
+    """Find product pairs across platforms that look like the same product
+    but currently have different canonical_ids.
+
+    GET /api/potential-matches/?min_score=0.50
+
+    Returns sorted list of {score, name_sim, product_a, product_b} dicts.
+    """
+    from collections import defaultdict
+    from marketradar.app.shared.product_matcher import (
+        compute_match_score,
+        _score_name,
+        _get_brand_name,
+        normalize_brand,
+    )
+
+    min_score = float(request.query_params.get("min_score", "0.50"))
+
+    products = list(
+        Product.objects.select_related("brand", "platform").all()
+    )
+
+    by_platform = defaultdict(list)
+    for p in products:
+        by_platform[p.platform.name if p.platform else "?"].append(p)
+
+    pairs = []
+    platform_names = sorted(by_platform.keys())
+
+    for i, plat_a in enumerate(platform_names):
+        for plat_b in platform_names[i + 1:]:
+            prods_a = by_platform[plat_a]
+            prods_b = by_platform[plat_b]
+
+            for pa in prods_a:
+                brand_a = normalize_brand(_get_brand_name(pa)).lower()
+                for pb in prods_b:
+                    brand_b = normalize_brand(_get_brand_name(pb)).lower()
+                    # Quick pre-filter: brands must overlap
+                    if brand_a and brand_b:
+                        if brand_a != brand_b:
+                            if brand_a not in brand_b and brand_b not in brand_a:
+                                continue
+
+                    score = compute_match_score(pa, pb)
+                    if score >= min_score:
+                        same_group = (
+                            (pa.canonical_id == pb.canonical_id)
+                            if (pa.canonical_id and pb.canonical_id)
+                            else False
+                        )
+                        if not same_group:
+                            name_sim = round(_score_name(pa.name, pb.name), 2)
+                            pairs.append({
+                                "score": score,
+                                "name_sim": name_sim,
+                                "product_a": {
+                                    "id": pa.id,
+                                    "name": pa.name,
+                                    "canonical_id": pa.canonical_id or "—",
+                                    "platform": plat_a,
+                                    "thumbnail": (pa.extra_data or {}).get("thumbnail", ""),
+                                    "price": float(pa.price) if pa.price else None,
+                                },
+                                "product_b": {
+                                    "id": pb.id,
+                                    "name": pb.name,
+                                    "canonical_id": pb.canonical_id or "—",
+                                    "platform": plat_b,
+                                    "thumbnail": (pb.extra_data or {}).get("thumbnail", ""),
+                                    "price": float(pb.price) if pb.price else None,
+                                },
+                            })
+
+    pairs.sort(key=lambda x: x["score"], reverse=True)
+
+    return Response({
+        "count": len(pairs),
+        "results": pairs[:100],
+    })

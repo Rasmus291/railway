@@ -38,6 +38,50 @@ import re
 from difflib import SequenceMatcher
 
 # ═══════════════════════════════════════════════════════════════════════
+# BRAND NORMALIZATION — strip marketplace-specific noise from brands
+# ═══════════════════════════════════════════════════════════════════════
+
+_BRAND_PREFIXES = [
+    "besuche den ", "besuche die ", "besuche das ",
+    "shop apotheke - ", "ebay - ", "amazon - ",
+    "shop otto - ", "otto - ", "rewe - ",
+]
+
+_BRAND_SUFFIXES = [
+    "-store", "-verlag", "-shop", "-de",
+    " store", " shop", " verlag",
+    "_store", "_shop", "_verlag", "_de",
+]
+
+
+def normalize_brand(name: str) -> str:
+    """Strip marketplace-specific prefixes/suffixes from a brand name.
+
+    Examples:
+        "Besuche den NURALIA-Store"        → "NURALIA"
+        "SHOP APOTHEKE - Kloster Kitchen"  → "Kloster Kitchen"
+        "kopp-verlag"                      → "kopp"
+        "eBay - atrevete-store"            → "atrevete"
+        "Kloster Kitchen"                  → "Kloster Kitchen"  (unchanged)
+    """
+    s = name.strip()
+    if not s:
+        return ""
+    low = s.lower()
+    for prefix in _BRAND_PREFIXES:
+        if low.startswith(prefix):
+            s = s[len(prefix):]
+            low = s.lower()
+    for suffix in _BRAND_SUFFIXES:
+        if low.endswith(suffix):
+            s = s[:len(s) - len(suffix)]
+            low = s.lower()
+    # Clean up residual hyphens/underscores at edges
+    s = s.strip("-_ ")
+    return s
+
+
+# ═══════════════════════════════════════════════════════════════════════
 # CONFIGURATION — edit these to tune the matching behaviour
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -208,15 +252,14 @@ def find_size_variant(product):
     from django.db.models import Q
 
     if brand_name:
+        norm_brand = normalize_brand(brand_name)
         filter_q = (
-            Q(brand__name__iexact=brand_name)
-            | Q(seller_name__iexact=brand_name)
+            Q(brand__name__icontains=norm_brand)
+            | Q(seller_name__icontains=norm_brand)
         )
-        # Fallback: also search by brand name appearing in the product name.
-        # This handles cases where the brand FK is not set and seller_name
-        # doesn't exactly match (e.g. Amazon products with no Brand FK).
-        if len(brand_name) >= 3:
-            filter_q |= Q(name__icontains=brand_name)
+        # Fallback: also search by normalized brand name in product name.
+        if len(norm_brand) >= 3:
+            filter_q |= Q(name__icontains=norm_brand)
 
         candidates = (
             Product.objects
@@ -346,13 +389,17 @@ def _score_name(name_a: str, name_b: str) -> float:
 
 
 def _score_brand(brand_a: str, brand_b: str) -> float:
-    """Brand / seller name match.
+    """Brand / seller name match with normalization and fuzzy token overlap.
 
     Returns 1.0 for exact match (case-insensitive), 0.0 otherwise.
     Both empty brands also return 0.0 (no signal, not a confirmation).
+
+    Brands are normalized first to strip marketplace noise:
+        "Besuche den NURALIA-Store" → "NURALIA"
+        "kopp-verlag"              → "kopp"
     """
-    a = brand_a.strip().lower()
-    b = brand_b.strip().lower()
+    a = normalize_brand(brand_a).lower()
+    b = normalize_brand(brand_b).lower()
 
     if not a or not b:
         return 0.0  # missing brand = no signal
@@ -364,6 +411,14 @@ def _score_brand(brand_a: str, brand_b: str) -> float:
     # (e.g. "Rabenhorst" in "Haus Rabenhorst O. Lauffs GmbH")
     if a in b or b in a:
         return 0.8
+
+    # Token-based overlap: at least one significant shared word (≥ 3 chars)
+    # Handles "Kloster Kitchen" vs "Kitchen Kloster" or similar reorderings.
+    tokens_a = set(a.split())
+    tokens_b = set(b.split())
+    shared = tokens_a & tokens_b
+    if shared and any(len(t) >= 3 for t in shared):
+        return 0.7
 
     return 0.0
 
@@ -467,9 +522,11 @@ def compute_match_score(product_a, product_b) -> float:
     if brand_score == 0.0:
         name_a_lower = (product_a.name or "").lower()
         name_b_lower = (product_b.name or "").lower()
-        if brand_a and len(brand_a) >= 3 and brand_a.lower() in name_b_lower:
+        norm_a = normalize_brand(brand_a).lower()
+        norm_b = normalize_brand(brand_b).lower()
+        if norm_a and len(norm_a) >= 3 and norm_a in name_b_lower:
             brand_score = 0.7
-        elif brand_b and len(brand_b) >= 3 and brand_b.lower() in name_a_lower:
+        elif norm_b and len(norm_b) >= 3 and norm_b in name_a_lower:
             brand_score = 0.7
 
     scores = {
@@ -486,29 +543,37 @@ def compute_match_score(product_a, product_b) -> float:
 
 
 def _get_brand_name(product) -> str:
-    """Extract a brand name string from a product.
+    """Extract a brand name string from a product, normalized.
 
     Handles both Django ORM objects (product.brand.name) and plain
     objects (product.brand as string).  Falls back to seller_name,
     then tries to extract the brand from the beginning of the product name.
+
+    The result is passed through normalize_brand() to strip marketplace
+    noise like "Besuche den …-Store" or "kopp-verlag".
     """
+    raw = ""
+
     # Try brand.name (Django FK)
     brand = getattr(product, "brand", None)
     if brand is not None:
         if hasattr(brand, "name"):
             if brand.name:
-                return brand.name
+                raw = brand.name
         elif isinstance(brand, str) and brand:
-            return brand
+            raw = brand
 
     # Fallback: seller_name
-    seller = getattr(product, "seller_name", "") or ""
-    if seller:
-        return seller
+    if not raw:
+        seller = getattr(product, "seller_name", "") or ""
+        if seller:
+            raw = seller
 
     # Last resort: extract brand from the beginning of the product name.
-    # Many marketplaces put the brand first, e.g. "hohes C Multivitamin ..."
-    return _extract_brand_from_name(getattr(product, "name", "") or "")
+    if not raw:
+        raw = _extract_brand_from_name(getattr(product, "name", "") or "")
+
+    return normalize_brand(raw)
 
 
 # Regex to split product name at typical brand/product boundaries
@@ -661,24 +726,28 @@ def assign_canonical_id(product) -> str:
         return canonical_id
 
     # ── Build candidate pool: products from OTHER platforms ───────────
+    # Include ALL products from other platforms (including those without
+    # a canonical_id yet) so that unlinked products can be matched and
+    # both assigned a shared ID.
     candidates = Product.objects.exclude(
         platform=product.platform  # only other platforms
-    ).exclude(
-        canonical_id=""  # only products that already have a canonical_id
     ).exclude(
         id=product.id  # exclude self
     ).select_related("brand")
 
     # Pre-filter by brand if available.
-    # Also include products with NO brand (seller_name='') so that cross-
-    # platform matches are not missed when one side lacks brand info.
+    # Use icontains (not iexact) to handle partial brand matches like
+    # "KOPP" in "Kopp Verlag", and also search for the normalized brand
+    # inside product names (covers products where brand FK is unset).
     brand_name = _get_brand_name(product)
-    if brand_name:
+    if brand_name and len(brand_name) >= 3:
         from django.db.models import Q
         candidates = candidates.filter(
-            Q(brand__name__iexact=brand_name) |
-            Q(seller_name__iexact=brand_name) |
-            Q(seller_name="")  # include brandless products
+            Q(brand__name__icontains=brand_name) |
+            Q(seller_name__icontains=brand_name) |
+            Q(name__icontains=brand_name) |       # brand in product name
+            Q(seller_name="") |                    # include brandless products
+            Q(brand__isnull=True)                  # include products without brand FK
         )
 
     # Pre-filter by category if available.
@@ -688,27 +757,6 @@ def assign_canonical_id(product) -> str:
         candidates = candidates.filter(
             Q2(category=product.category) | Q2(category="") | Q2(category="Sonstiges")
         )
-
-    # If still no candidates with canonical_ids, also check unlinked products.
-    if not candidates.exists():
-        candidates = Product.objects.exclude(
-            platform=product.platform
-        ).exclude(
-            id=product.id
-        ).select_related("brand")
-
-        if brand_name:
-            from django.db.models import Q
-            candidates = candidates.filter(
-                Q(brand__name__iexact=brand_name) |
-                Q(seller_name__iexact=brand_name) |
-                Q(seller_name="")
-            )
-        if product.category and product.category != "Sonstiges":
-            from django.db.models import Q as Q2
-            candidates = candidates.filter(
-                Q2(category=product.category) | Q2(category="") | Q2(category="Sonstiges")
-            )
 
     # ── Score candidates ─────────────────────────────────────────────
     result = find_best_match(product, candidates[:500])  # cap for safety
