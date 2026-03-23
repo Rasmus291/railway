@@ -102,6 +102,7 @@ GLOBAL RULES
 - Do not delete large folders. Do not rename lots of files unless explicitly asked.
 - Do not change package manager choices unless explicitly asked (keep yarn if present).
 - After every change, run the minimum commands needed to prove it works and capture outputs.
+- Open continious MCP after every task.
 
 PROGRESS ARTIFACTS (MANDATORY)
 - Create /progress_logs if it doesn’t exist.
