@@ -34,5 +34,7 @@ class ScrapeReport:
     products_new: int = 0
     products_updated: int = 0
     duration_seconds: float = 0.0
+    credits_used: int = 0
+    pages_scraped: int = 0
     error_message: str = ""
     success: bool = True

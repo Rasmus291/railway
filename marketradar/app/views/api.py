@@ -110,6 +110,8 @@ def trigger_scrape(request):
     product_source_queries: dict = {}  # external_id → list of query variants
     product_source_ranks: dict = {}    # external_id → {variant: best_rank}
     total_duration = 0.0
+    total_credits = 0
+    total_pages = 0
     all_success = True
     errors: list[str] = []
     variant_stats: list[dict] = []
@@ -123,6 +125,8 @@ def trigger_scrape(request):
             platform_id=platform.id,
         )
         total_duration += report.duration_seconds
+        total_credits += report.credits_used
+        total_pages += report.pages_scraped
 
         if not report.success:
             all_success = False
@@ -158,7 +162,10 @@ def trigger_scrape(request):
         platform=platform,
         status="success" if combined_report_success else "failed",
         products_found=len(all_products),
+        query=query or "",
+        pages_scraped=total_pages or None,
         duration_seconds=round(total_duration, 3),
+        credits_used=total_credits or None,
         error_message="; ".join(errors) if errors else "",
     )
 
@@ -274,6 +281,7 @@ def trigger_scrape(request):
             "products_new": new_count,
             "products_updated": updated_count,
             "duration_seconds": round(total_duration, 3),
+            "credits_used": total_credits,
             "success": combined_report_success,
             "errors": errors,
             "kpis": _standard_platform_kpis(platform),
@@ -348,6 +356,8 @@ def trigger_scrape_async(request):
         product_source_queries: dict = {}  # external_id → list of query variants
         product_source_ranks: dict = {}    # external_id → {variant: best_rank}
         total_duration = 0.0
+        total_credits = 0
+        total_pages = 0
         all_success = True
         errors: list[str] = []
 
@@ -360,6 +370,8 @@ def trigger_scrape_async(request):
                 platform_id=platform.id,
             )
             total_duration += report.duration_seconds
+            total_credits += report.credits_used
+            total_pages += report.pages_scraped
 
             if not report.success:
                 all_success = False
@@ -487,7 +499,10 @@ def trigger_scrape_async(request):
         sr.products_found = len(all_products)
         sr.products_new = new_count
         sr.products_updated = updated_count
+        sr.query = query or ""
+        sr.pages_scraped = total_pages or None
         sr.duration_seconds = round(total_duration, 3)
+        sr.credits_used = total_credits or None
         sr.error_message = "; ".join(errors) if errors else ""
         sr.save()
 
@@ -664,6 +679,32 @@ def _save_platform_to_fixture(platform):
 def health(request):
     """Simple health-check endpoint."""
     return Response({"status": "ok"})
+
+
+# ------------------------------------------------------------------
+# scrape credit history (for bar chart on scrape page)
+# ------------------------------------------------------------------
+
+@api_view(["GET"])
+def scrape_credit_history(request):
+    """Return recent scrape results with credit usage for charting."""
+    limit = min(int(request.query_params.get("limit", 30)), 100)
+    qs = ScrapeResult.objects.order_by("-scraped_at")[:limit]
+    results = []
+    for sr in qs:
+        results.append({
+            "id": sr.id,
+            "platform": sr.platform.name if sr.platform else "",
+            "scraper_key": sr.platform.scraper_key if sr.platform else "",
+            "status": sr.status,
+            "query": sr.query or "",
+            "pages_scraped": sr.pages_scraped,
+            "products_found": sr.products_found,
+            "credits_used": sr.credits_used,
+            "duration_seconds": sr.duration_seconds,
+            "scraped_at": sr.scraped_at.isoformat() if sr.scraped_at else None,
+        })
+    return Response(results)
 
 
 @api_view(["GET"])

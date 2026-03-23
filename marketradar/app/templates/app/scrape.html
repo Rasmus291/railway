@@ -62,6 +62,16 @@
     <div id="serpapi-credits" style="font-size:0.9rem;color:#555;">Lade…</div>
 </div>
 
+<!-- Credit Usage Bar Chart -->
+<div class="search-box" style="margin-top:1rem;">
+    <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Credit-Verbrauch pro Scrape</h3>
+    <div id="credit-chart" style="display:flex;align-items:flex-end;gap:3px;height:180px;overflow-x:auto;padding:0.5rem 0;">
+        <div style="color:#888;font-size:0.8rem;">Lade…</div>
+    </div>
+    <div id="credit-chart-legend" style="font-size:0.75rem;color:#888;margin-top:0.5rem;display:flex;gap:1rem;flex-wrap:wrap;"></div>
+    <div id="credit-chart-tooltip" style="display:none;position:fixed;background:#333;color:#fff;padding:0.4rem 0.6rem;border-radius:4px;font-size:0.75rem;pointer-events:none;z-index:1000;white-space:nowrap;"></div>
+</div>
+
 <!-- Firecrawl Credit Usage -->
 <div class="search-box" style="margin-top:1rem;">
     <h3 style="margin-bottom:0.5rem;color:var(--lavita-blue);">Firecrawl Credits</h3>
@@ -160,6 +170,96 @@
         });
     }
     loadSerpApiCredits();
+
+    // Load credit usage bar chart
+    function loadCreditChart() {
+        fetch('/api/scrape-credit-history/?limit=30').then(r => r.json()).then(function(data) {
+            var container = document.getElementById('credit-chart');
+            var legend = document.getElementById('credit-chart-legend');
+            var tooltip = document.getElementById('credit-chart-tooltip');
+
+            if (!data.length) {
+                container.innerHTML = '<span style="color:#888;font-size:0.8rem;">Noch keine Scrapes vorhanden</span>';
+                return;
+            }
+
+            // Reverse so oldest is on the left
+            data = data.slice().reverse();
+
+            // Color map by platform
+            var platformColors = {};
+            var colorPalette = ['#4e79a7','#f28e2b','#e15759','#76b7b2','#59a14f','#edc948','#b07aa1','#ff9da7','#9c755f','#bab0ac'];
+            var colorIdx = 0;
+            data.forEach(function(d) {
+                if (!platformColors[d.platform]) {
+                    platformColors[d.platform] = colorPalette[colorIdx % colorPalette.length];
+                    colorIdx++;
+                }
+            });
+
+            // Find max for scaling
+            var maxCredits = 0;
+            data.forEach(function(d) {
+                var c = d.credits_used || 0;
+                if (c > maxCredits) maxCredits = c;
+            });
+            if (maxCredits === 0) maxCredits = 1;
+
+            var chartHeight = 150;
+            var barWidth = Math.max(12, Math.min(28, Math.floor(600 / data.length)));
+
+            var html = '';
+            data.forEach(function(d) {
+                var credits = d.credits_used || 0;
+                var h = Math.max(2, Math.round((credits / maxCredits) * chartHeight));
+                var color = platformColors[d.platform] || '#4e79a7';
+                var opacity = d.status === 'failed' ? '0.4' : '1';
+                var dateStr = d.scraped_at ? new Date(d.scraped_at).toLocaleDateString('de-DE', {day:'2-digit',month:'2-digit'}) : '';
+                var timeStr = d.scraped_at ? new Date(d.scraped_at).toLocaleTimeString('de-DE', {hour:'2-digit',minute:'2-digit'}) : '';
+
+                html += '<div class="credit-bar" style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:' + chartHeight + 'px;min-width:' + barWidth + 'px;"' +
+                    ' data-tooltip=\"#' + d.id + ' ' + esc(d.platform) + '\n' + (d.query ? 'Suchbegriff: ' + d.query : '(kein Suchbegriff)') + '\n' + dateStr + ' ' + timeStr + '\nCredits: ' + credits + '\nSeiten: ' + (d.pages_scraped || '–') + '\nProdukte: ' + d.products_found + '\nDauer: ' + (d.duration_seconds ? parseFloat(d.duration_seconds).toFixed(0) + 's' : '–') + '\">' +
+                    (credits > 0 ? '<span style="font-size:0.6rem;color:#555;margin-bottom:1px;">' + credits + '</span>' : '') +
+                    '<div style="width:' + barWidth + 'px;height:' + h + 'px;background:' + color + ';opacity:' + opacity + ';border-radius:2px 2px 0 0;transition:height 0.3s;"></div>' +
+                    '</div>';
+            });
+
+            container.innerHTML = html;
+
+            // Legend
+            var legendHtml = '';
+            Object.keys(platformColors).forEach(function(name) {
+                legendHtml += '<span style="display:flex;align-items:center;gap:3px;">' +
+                    '<span style="width:10px;height:10px;border-radius:2px;background:' + platformColors[name] + ';display:inline-block;"></span>' +
+                    esc(name) + '</span>';
+            });
+            legend.innerHTML = legendHtml;
+
+            // Tooltip on hover
+            container.querySelectorAll('.credit-bar').forEach(function(bar) {
+                bar.addEventListener('mouseenter', function(e) {
+                    var text = this.getAttribute('data-tooltip').replace(/\\n/g, '\n');
+                    tooltip.textContent = '';
+                    text.split('\n').forEach(function(line, i) {
+                        if (i > 0) tooltip.appendChild(document.createElement('br'));
+                        tooltip.appendChild(document.createTextNode(line));
+                    });
+                    tooltip.style.display = 'block';
+                });
+                bar.addEventListener('mousemove', function(e) {
+                    tooltip.style.left = (e.clientX + 12) + 'px';
+                    tooltip.style.top = (e.clientY - 10) + 'px';
+                });
+                bar.addEventListener('mouseleave', function() {
+                    tooltip.style.display = 'none';
+                });
+            });
+        }).catch(function() {
+            document.getElementById('credit-chart').innerHTML =
+                '<span style="color:#888;font-size:0.8rem;">Chart konnte nicht geladen werden</span>';
+        });
+    }
+    loadCreditChart();
 
     // Load Firecrawl credits
     function loadFirecrawlCredits() {
@@ -527,9 +627,10 @@
             statusDiv.innerHTML = '<p style="color:#dc3545;">Netzwerkfehler</p>';
         });
 
-        // Refresh credits after scrape completes
+        // Refresh credits and chart after scrape completes
         setTimeout(loadSerpApiCredits, 2000);
         setTimeout(loadFirecrawlCredits, 2000);
+        setTimeout(loadCreditChart, 2000);
     });
 
     function getCookie(name) {
