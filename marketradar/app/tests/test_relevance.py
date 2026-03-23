@@ -277,6 +277,15 @@ class TestSpecialCases(unittest.TestCase):
         )
         self.assertGreaterEqual(s, 4, f"Flüssig-Produkt: erwarte ≥4, bekam {s}")
 
+    def test_powder_products_are_always_capped(self):
+        """Produkte mit Pulver/Getränkepulver sollen nie Sehr streng erreichen."""
+        s = score_product(
+            "InnoNature Stoffwechseldrink Vitamin C Getränkepulver",
+            "Flüssig / Konzentrat",
+            "Veganes Supplement mit Vitamin C",
+        )
+        self.assertLessEqual(s, 3, f"Pulver-Produkt: erwarte ≤3, bekam {s}")
+
     def test_topical_cosmetic_is_capped(self):
         """Topische Kosmetik soll trotz Vitamin-Signalen nicht als Konkurrent zählen."""
         s = score_product(

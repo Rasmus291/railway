@@ -256,6 +256,40 @@ class TestScrapeEnrichDetailsParam(TestCase):
             mock_enrich.assert_not_called()
 
 
+class TestScrapeDescriptionEnrichmentParam(TestCase):
+    """Tests that enrich_descriptions controls description detail calls."""
+
+    def setUp(self):
+        self.scraper = AmazonScraper()
+
+    def test_description_enrich_not_called_by_default(self):
+        with patch.object(
+            self.scraper, "_search_all_pages", return_value=[]
+        ), patch.object(
+            self.scraper, "_enrich_missing_descriptions"
+        ) as mock_desc:
+            self.scraper.scrape("test query")
+            mock_desc.assert_not_called()
+
+    def test_description_enrich_called_when_true(self):
+        with patch.object(
+            self.scraper, "_search_all_pages", return_value=[]
+        ), patch.object(
+            self.scraper, "_enrich_missing_descriptions"
+        ) as mock_desc:
+            self.scraper.scrape("test query", enrich_descriptions=True)
+            mock_desc.assert_called_once()
+
+    def test_description_enrich_not_called_when_false(self):
+        with patch.object(
+            self.scraper, "_search_all_pages", return_value=[]
+        ), patch.object(
+            self.scraper, "_enrich_missing_descriptions"
+        ) as mock_desc:
+            self.scraper.scrape("test query", enrich_descriptions=False)
+            mock_desc.assert_not_called()
+
+
 class TestLoadCachedSellers(TestCase):
     """Tests for DB cache layer."""
 
@@ -270,9 +304,11 @@ class TestLoadCachedSellers(TestCase):
     def test_returns_cached_sellers_from_db(self):
         from marketradar.app.models import Platform, Product
 
-        platform = Platform.objects.create(
-            name="Amazon DE", scraper_key="amazon_de"
-        )
+        platform = Platform.objects.filter(scraper_key="amazon_de").first()
+        if not platform:
+            platform = Platform.objects.create(
+                name="Amazon DE", scraper_key="amazon_de"
+            )
         Product.objects.create(
             platform=platform, external_id="A1", name="Test Product",
             seller_name="Known Seller",
@@ -287,7 +323,9 @@ class TestLoadCachedSellers(TestCase):
     def test_ignores_products_from_other_platforms(self):
         from marketradar.app.models import Platform, Product
 
-        amazon = Platform.objects.create(name="Amazon DE", scraper_key="amazon_de")
+        amazon = Platform.objects.filter(scraper_key="amazon_de").first()
+        if not amazon:
+            amazon = Platform.objects.create(name="Amazon DE", scraper_key="amazon_de")
         ebay = Platform.objects.create(name="eBay DE", scraper_key="ebay_de")
         Product.objects.create(
             platform=ebay, external_id="A1", name="eBay Product",

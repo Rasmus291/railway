@@ -14,7 +14,12 @@ class AmazonScraper(SerpApiBaseScraper):
     SCRAPER_NAME = "Amazon DE"
     ENGINE = "amazon"
 
-    def scrape(self, query: str, enrich_details: bool = False) -> list[ScrapedProduct]:
+    def scrape(
+        self,
+        query: str,
+        enrich_details: bool = False,
+        enrich_descriptions: bool = False,
+    ) -> list[ScrapedProduct]:
         items = self._search_all_pages(
             {"k": query, "amazon_domain": "amazon.de"},
             results_key="organic_results",
@@ -51,8 +56,9 @@ class AmazonScraper(SerpApiBaseScraper):
                 )
             )
 
-        # Always ensure a description exists (cache first, then amazon_product detail API).
-        self._enrich_missing_descriptions(results)
+        # Optional description enrichment (cache first, then amazon_product detail API).
+        if enrich_descriptions:
+            self._enrich_missing_descriptions(results)
 
         if enrich_details:
             self._enrich_seller_brand(results)

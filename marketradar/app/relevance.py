@@ -138,6 +138,18 @@ _NON_LIQUID_PATTERN = re.compile(
 
 _SEHR_STRENG_CAP = 3  # max score for non-liquid products
 
+# ── Powder forms — always cap at STRENG threshold ───────────────────
+# Explicit powder products should never be classified as Sehr streng,
+# even if they contain liquid-like wording in title/category.
+
+_POWDER_FORMS: list[str] = [
+    "pulver", "getränkepulver", "getraenkepulver",
+]
+
+_POWDER_PATTERN = re.compile(
+    "|".join(re.escape(kw) for kw in _POWDER_FORMS), re.IGNORECASE,
+)
+
 # ── Liquid-primary signals — exempt bundles from non-liquid cap ──────
 # If a product name has BOTH a reliable liquid indicator AND a non-liquid
 # form keyword, it is likely a bundle (e.g. "480 ml Konzentrat & 30 vegane
@@ -286,6 +298,10 @@ def score_product(name: str, category: str = "", description: str = "") -> int:
     # so we skip the cap and let the full score stand.
     is_liquid_primary = bool(_LIQUID_PRIMARY_PATTERN.search(cap_text))
     if _NON_LIQUID_PATTERN.search(cap_text) and not is_liquid_primary:
+        score = min(score, _SEHR_STRENG_CAP)
+
+    # Powder products are always capped at Streng, regardless of other signals.
+    if _POWDER_PATTERN.search(cap_text):
         score = min(score, _SEHR_STRENG_CAP)
 
     # Cap unit forms (Stück): at most Streng  

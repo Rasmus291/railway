@@ -41,6 +41,10 @@
                 <input type="checkbox" id="scrape-enrich">
                 <span id="enrich-text">Seller/Brand Enrichment (1 Credit/Produkt)</span>
             </label>
+            <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;" id="desc-enrich-label">
+                <input type="checkbox" id="scrape-enrich-descriptions">
+                <span id="desc-enrich-text">Beschreibung nachladen (zusätzliche SerpApi-Calls)</span>
+            </label>
         </div>
 
         <div style="display:flex;gap:0.5rem;align-items:center;">
@@ -233,31 +237,95 @@
         var p = platformData[this.value];
         var enrichCheckbox = document.getElementById('scrape-enrich');
         var enrichText = document.getElementById('enrich-text');
+        var descEnrichCheckbox = document.getElementById('scrape-enrich-descriptions');
+        var descEnrichText = document.getElementById('desc-enrich-text');
         if (p && p.scraper_key) {
             info.textContent = 'Scraper: ' + p.scraper_key;
             info.style.color = '#28a745';
-            // Auto-check enrichment for Amazon scrapers
+            // Keep enrichment optional for Amazon because it can trigger many detail requests.
             var isAmazon = p.scraper_key.toLowerCase().indexOf('amazon') !== -1;
-            enrichCheckbox.checked = isAmazon;
             if (p.scraper_key.toLowerCase() === 'otto_de') {
                 enrichText.textContent = 'Detail-Enrichment für Bild/Verkäufer/Rating (~1 Firecrawl/Produkt)';
+                descEnrichCheckbox.checked = false;
+                descEnrichCheckbox.disabled = true;
+                descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
             } else if (isAmazon) {
-                enrichText.textContent = 'Seller/Brand Enrichment (1 Credit/Produkt)';
+                enrichCheckbox.checked = false;
+                enrichText.textContent = 'Seller/Brand Enrichment (optional, ~1 Credit/Produkt)';
+                descEnrichCheckbox.disabled = false;
+                descEnrichCheckbox.checked = false;
+                descEnrichText.textContent = 'Beschreibung nachladen (optional, zusätzliche SerpApi-Calls)';
             } else {
+                enrichCheckbox.checked = false;
                 enrichText.textContent = 'Zusatz-Enrichment';
+                descEnrichCheckbox.checked = false;
+                descEnrichCheckbox.disabled = true;
+                descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
             }
         } else if (p) {
             info.textContent = '⚠ Kein Scraper konfiguriert';
             info.style.color = '#dc3545';
             enrichCheckbox.checked = false;
             enrichText.textContent = 'Zusatz-Enrichment';
+            descEnrichCheckbox.checked = false;
+            descEnrichCheckbox.disabled = true;
+            descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
         } else {
             info.textContent = '';
             enrichCheckbox.checked = false;
             enrichText.textContent = 'Seller/Brand Enrichment (1 Credit/Produkt)';
+            descEnrichCheckbox.checked = false;
+            descEnrichCheckbox.disabled = true;
+            descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
         }
         updateCreditEstimate();
     });
+
+    function buildScrapeStatusCard(d, isAsync, isFinal) {
+        var statusText = d.status || (isAsync && !isFinal ? 'running' : 'success');
+        var isRunning = statusText === 'running';
+        var isFailed = statusText === 'failed' || d.success === false;
+        var accent = isRunning ? '#e67e22' : isFailed ? '#dc3545' : '#28a745';
+        var title = isRunning
+            ? '⏳ Scrape läuft…'
+            : ((isFailed ? '⚠' : '✓') + ' Scrape ' + (isAsync ? 'abgeschlossen' : 'abgeschlossen'));
+        var errorText = d.error_message || (d.errors && d.errors.length ? d.errors.join('; ') : '');
+
+        return '<div class="dashboard-card" style="border-left:4px solid ' + accent + ';">' +
+            '<h3 style="color:' + accent + ';">' + title + '</h3>' +
+            '<p><strong>Scrape-Result ID:</strong> ' + d.scrape_result_id + '</p>' +
+            (d.products_found != null ? '<p><strong>Produkte gefunden:</strong> ' + d.products_found + '</p>' : '') +
+            (d.products_new != null ? '<p><strong>Neu:</strong> ' + d.products_new + ' | <strong>Aktualisiert:</strong> ' + d.products_updated + '</p>' : '') +
+            (d.duration_seconds != null ? '<p><strong>Dauer:</strong> ' + parseFloat(d.duration_seconds).toFixed(2) + 's</p>' : '') +
+            (statusText ? '<p><strong>Status:</strong> ' + esc(statusText) + '</p>' : '') +
+            (errorText ? '<p style="color:#dc3545;"><strong>Fehler:</strong> ' + esc(errorText) + '</p>' : '') +
+            '</div>';
+    }
+
+    function pollScrapeResult(scrapeResultId, statusDiv, attempt) {
+        attempt = attempt || 0;
+        if (!scrapeResultId || attempt > 180) return;
+
+        fetch('/api/scrape-results/' + scrapeResultId + '/')
+            .then(r => r.json().then(d => ({ok: r.ok, data: d})))
+            .then(function(res) {
+                if (!res.ok) return;
+                var d = res.data || {};
+                d.scrape_result_id = d.id || scrapeResultId;
+                var isFinal = d.status === 'success' || d.status === 'failed';
+                statusDiv.innerHTML = buildScrapeStatusCard(d, true, isFinal);
+                if (!isFinal) {
+                    setTimeout(function() {
+                        pollScrapeResult(scrapeResultId, statusDiv, attempt + 1);
+                    }, 2500);
+                }
+            })
+            .catch(function() {
+                setTimeout(function() {
+                    pollScrapeResult(scrapeResultId, statusDiv, attempt + 1);
+                }, 4000);
+            });
+    }
 
     // SerpApi-based scraper keys
     var serpApiKeys = ['amazon_de', 'ebay_de', 'google_shopping', 'google_search_products', 'firecrawl_site'];
@@ -403,7 +471,16 @@
         e.preventDefault();
         var statusDiv = document.getElementById('scrape-status');
         var btn = document.getElementById('scrape-btn');
+        var selectedPlatform = platformData[document.getElementById('scrape-platform').value] || {};
+        var scraperKey = (selectedPlatform.scraper_key || '').toLowerCase();
+        var isAmazon = scraperKey.indexOf('amazon') !== -1;
+        var pageLimitValue = document.getElementById('scrape-page-limit').value;
+        var pages = pageLimitValue === 'all' ? 10 : parseInt(pageLimitValue) || 1;
         var isAsync = document.getElementById('scrape-async').checked;
+        if (!isAsync && isAmazon && pages > 1) {
+            isAsync = true;
+            document.getElementById('scrape-async').checked = true;
+        }
         var endpoint = isAsync ? '/api/scrape/async/' : '/api/scrape/';
 
         var payload = {
@@ -411,11 +488,16 @@
             query: document.getElementById('scrape-query').value,
             page_limit: document.getElementById('scrape-page-limit').value,
             enrich_details: document.getElementById('scrape-enrich').checked,
+            enrich_descriptions: document.getElementById('scrape-enrich-descriptions').checked,
         };
 
         btn.disabled = true;
         btn.textContent = '⏳ Läuft…';
-        statusDiv.innerHTML = '<p style="color:var(--lavita-blue);">Scrape wird ausgeführt…</p>';
+        statusDiv.innerHTML = '<p style="color:var(--lavita-blue);">Scrape wird ausgeführt…' +
+            ((!document.getElementById('scrape-async').checked && isAmazon && pages > 1)
+                ? ' Amazon mit mehr als 1 Seite wird automatisch asynchron ausgeführt.'
+                : '') +
+            '</p>';
 
         fetch(endpoint, {
             method: 'POST',
@@ -428,17 +510,10 @@
 
             if (res.ok) {
                 var d = res.data;
-                statusDiv.innerHTML =
-                    '<div class="dashboard-card" style="border-left:4px solid #28a745;">' +
-                    '<h3 style="color:' + (d.success === false ? '#dc3545' : '#28a745') + ';">' +
-                    (d.success === false ? '⚠' : '✓') + ' Scrape ' + (isAsync ? 'gestartet' : 'abgeschlossen') + '</h3>' +
-                    '<p><strong>Scrape-Result ID:</strong> ' + d.scrape_result_id + '</p>' +
-                    (d.products_found != null ? '<p><strong>Produkte gefunden:</strong> ' + d.products_found + '</p>' : '') +
-                    (d.products_new != null ? '<p><strong>Neu:</strong> ' + d.products_new + ' | <strong>Aktualisiert:</strong> ' + d.products_updated + '</p>' : '') +
-                    (d.duration_seconds != null ? '<p><strong>Dauer:</strong> ' + parseFloat(d.duration_seconds).toFixed(2) + 's</p>' : '') +
-                    (d.status ? '<p><strong>Status:</strong> ' + d.status + '</p>' : '') +
-                    (d.errors && d.errors.length ? '<p style="color:#dc3545;"><strong>Fehler:</strong> ' + esc(d.errors.join('; ')) + '</p>' : '') +
-                    '</div>';
+                statusDiv.innerHTML = buildScrapeStatusCard(d, isAsync, !isAsync);
+                if (isAsync && d.scrape_result_id) {
+                    pollScrapeResult(d.scrape_result_id, statusDiv, 0);
+                }
             } else {
                 statusDiv.innerHTML =
                     '<div class="dashboard-card" style="border-left:4px solid #dc3545;">' +
