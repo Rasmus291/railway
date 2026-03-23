@@ -208,6 +208,42 @@ _PET_PRODUCT_PATTERN = re.compile(
 _PET_PRODUCT_CAP = -1  # max score for pet products
 
 
+# ── Topical cosmetics — cap at SEHR_LOCKER level ───────────────────
+# Haut-/Gesichtspflege kann starke Vitamin-Signale enthalten (z. B.
+# "Vitamin C"), ist aber kein trinkbares NEM und daher kein LaVita-
+# Konkurrent. Statt einzelne Marken/Produkte zu blacklisten, greifen
+# wir hier über Formtyp-Signale.
+
+_TOPICAL_COSMETIC_SIGNALS: list[str] = [
+    "gesichtscreme", "tagescreme", "nachtcreme", "augencreme",
+    "feuchtigkeitscreme", "hautcreme", "creme",
+    "gesichtspflege", "hautpflege", "bodylotion", "lotion",
+    "serum", "anti-aging", "anti aging", "retinol",
+    "niacinamid", "cleanser", "peeling", "gesichtsmaske",
+    "shampoo", "conditioner",
+]
+
+_TOPICAL_COSMETIC_PATTERN = re.compile(
+    "|".join(re.escape(kw) for kw in _TOPICAL_COSMETIC_SIGNALS),
+    re.IGNORECASE,
+)
+
+# Deutlich orale NEM-Signale, damit "Beauty Drink" o. ä. nicht
+# fälschlich als Kosmetik abgedeckelt wird.
+_ORAL_SUPPLEMENT_SIGNALS: list[str] = [
+    "nahrungsergänzung", "nahrungsergaenzung", "zum trinken",
+    "trinkampullen", "tagesdosis", "oral",
+    r"\d+\s*ml", "saft", "drink", "flüssig", "fluessig", "tropfen",
+]
+
+_ORAL_SUPPLEMENT_PATTERN = re.compile(
+    "|".join(_ORAL_SUPPLEMENT_SIGNALS),
+    re.IGNORECASE,
+)
+
+_TOPICAL_COSMETIC_CAP = -1
+
+
 def score_product(name: str, category: str = "", description: str = "") -> int:
     """Score a product's relevance to the LaVita competitive landscape.
 
@@ -263,6 +299,12 @@ def score_product(name: str, category: str = "", description: str = "") -> int:
     # Cap pet products (cats/dogs/pets): at most Sehr locker
     if _PET_PRODUCT_PATTERN.search(text):
         score = min(score, _PET_PRODUCT_CAP)
+
+    # Cap topical cosmetics (face/skin care): at most Sehr locker,
+    # unless there is a clear oral supplement signal.
+    if _TOPICAL_COSMETIC_PATTERN.search(cap_text):
+        if not _ORAL_SUPPLEMENT_PATTERN.search(text):
+            score = min(score, _TOPICAL_COSMETIC_CAP)
 
     return score
 

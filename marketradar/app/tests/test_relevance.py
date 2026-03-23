@@ -277,6 +277,24 @@ class TestSpecialCases(unittest.TestCase):
         )
         self.assertGreaterEqual(s, 4, f"Flüssig-Produkt: erwarte ≥4, bekam {s}")
 
+    def test_topical_cosmetic_is_capped(self):
+        """Topische Kosmetik soll trotz Vitamin-Signalen nicht als Konkurrent zählen."""
+        s = score_product(
+            "Gesichtscreme Vitamin C Glow GARNIER BIO",
+            "Hautpflege",
+            "Feuchtigkeitscreme für strahlende Haut",
+        )
+        self.assertLessEqual(s, -1, f"Kosmetik-Produkt: erwarte ≤-1, bekam {s}")
+
+    def test_oral_beauty_supplement_not_capped_as_cosmetic(self):
+        """Orale Beauty-Supplements dürfen nicht durch Kosmetik-Cap blockiert werden."""
+        s = score_product(
+            "Beauty Glow Vitamin C Drink",
+            "Flüssig / Nahrungsergänzung",
+            "Tagesdosis 20 ml zum Trinken",
+        )
+        self.assertGreaterEqual(s, 1, f"Orales Supplement: erwarte ≥1, bekam {s}")
+
 
 if __name__ == "__main__":
     import django
