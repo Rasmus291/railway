@@ -27,6 +27,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
     MAX_PAGES: int = 10  # maximum pages to fetch per scrape
     _request_max_pages: int | None = None
     _credits_used: int = 0  # tracks API credits consumed during this scrape run
+    _pages_scraped: int = 0  # tracks pages fetched during this scrape run
 
     # ── class-level rate-limiter state (shared by all SerpApi scrapers) ──
     _rate_lock = threading.Lock()
@@ -161,6 +162,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
         all_items: list[dict] = []
         page = 0
         max_pages = self._max_pages()
+        self._pages_scraped = 0
 
         while page < max_pages:
             raw = self._search(params)
@@ -195,6 +197,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                 "Page %d: got %d items (total so far: %d, engine=%s)",
                 page + 1, len(items), len(all_items), self.ENGINE,
             )
+            self._pages_scraped = page + 1
 
             # Check for next page
             pagination = raw.get("serpapi_pagination", {})

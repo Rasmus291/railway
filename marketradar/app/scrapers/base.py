@@ -39,6 +39,7 @@ class BaseScraper(abc.ABC):
                 products_found=len(products),
                 duration_seconds=round(duration, 3),
                 credits_used=getattr(self, '_credits_used', 0),
+                pages_scraped=getattr(self, '_pages_scraped', 0),
                 success=True,
             )
             return products, report
@@ -48,6 +49,7 @@ class BaseScraper(abc.ABC):
             report = ScrapeReport(
                 duration_seconds=round(duration, 3),
                 credits_used=getattr(self, '_credits_used', 0),
+                pages_scraped=getattr(self, '_pages_scraped', 0),
                 error_message=str(exc),
                 success=False,
             )

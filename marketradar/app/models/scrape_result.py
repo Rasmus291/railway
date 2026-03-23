@@ -21,6 +21,8 @@ class ScrapeResult(models.Model):
     products_found = models.IntegerField(default=0)
     products_new = models.IntegerField(default=0)
     products_updated = models.IntegerField(default=0)
+    query = models.CharField(max_length=500, blank=True, default="", help_text="Search keyword used for this scrape")
+    pages_scraped = models.IntegerField(null=True, blank=True, help_text="Number of pages scraped")
     duration_seconds = models.FloatField(null=True, blank=True)
     credits_used = models.IntegerField(null=True, blank=True, help_text="API credits consumed by this scrape")
     error_message = models.TextField(blank=True, default="")
