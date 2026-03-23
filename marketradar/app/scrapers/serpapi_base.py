@@ -26,6 +26,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
     ENGINE: str = ""
     MAX_PAGES: int = 10  # maximum pages to fetch per scrape
     _request_max_pages: int | None = None
+    _credits_used: int = 0  # tracks API credits consumed during this scrape run
 
     # ── class-level rate-limiter state (shared by all SerpApi scrapers) ──
     _rate_lock = threading.Lock()
@@ -119,6 +120,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                 if "error" in result:
                     raise RuntimeError(f"SerpApi error: {result['error']}")
 
+                self._credits_used += 1
                 logger.info(
                     "SerpApi call succeeded (attempt %d/%d, engine=%s)",
                     attempt, max_retries, self.ENGINE,

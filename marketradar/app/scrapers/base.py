@@ -28,6 +28,9 @@ class BaseScraper(abc.ABC):
         from marketradar.app.shared.categorizer import categorize_products
 
         start = time.perf_counter()
+        # Reset credit counter for this run
+        if hasattr(self, '_credits_used'):
+            self._credits_used = 0
         try:
             raw_products = self._invoke_scrape(query, **kwargs)
             products = categorize_products(apply_filters(normalize_products(raw_products)))
@@ -35,6 +38,7 @@ class BaseScraper(abc.ABC):
             report = ScrapeReport(
                 products_found=len(products),
                 duration_seconds=round(duration, 3),
+                credits_used=getattr(self, '_credits_used', 0),
                 success=True,
             )
             return products, report
@@ -43,6 +47,7 @@ class BaseScraper(abc.ABC):
             logger.exception("Scraper %s failed: %s", self.SCRAPER_KEY, exc)
             report = ScrapeReport(
                 duration_seconds=round(duration, 3),
+                credits_used=getattr(self, '_credits_used', 0),
                 error_message=str(exc),
                 success=False,
             )

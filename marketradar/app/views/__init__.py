@@ -25,6 +25,7 @@ from .api import (
     watchlist_list,
     watchlist_toggle,
     watchlist_ids,
+    scrape_credit_history,
 )
 from .pages import (
     dashboard,
@@ -68,6 +69,7 @@ __all__ = [
     "watchlist_list",
     "watchlist_toggle",
     "watchlist_ids",
+    "scrape_credit_history",
     "dashboard",
     "platforms",
     "products",

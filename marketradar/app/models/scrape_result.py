@@ -22,6 +22,7 @@ class ScrapeResult(models.Model):
     products_new = models.IntegerField(default=0)
     products_updated = models.IntegerField(default=0)
     duration_seconds = models.FloatField(null=True, blank=True)
+    credits_used = models.IntegerField(null=True, blank=True, help_text="API credits consumed by this scrape")
     error_message = models.TextField(blank=True, default="")
     scraped_at = models.DateTimeField(auto_now_add=True)
 
