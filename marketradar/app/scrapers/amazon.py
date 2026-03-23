@@ -88,7 +88,7 @@ class AmazonScraper(SerpApiBaseScraper):
                 remaining.append(p)
 
         for p in remaining:
-            detail = self._fetch_product_detail(p.external_id)
+            detail = self._fetch_product_detail(p.external_id, credit_type="Beschreibung")
             if detail and detail.get("description"):
                 p.extra_data["description"] = detail["description"]
 
@@ -139,7 +139,7 @@ class AmazonScraper(SerpApiBaseScraper):
         )
 
         for p in remaining:
-            detail = self._fetch_product_detail(p.external_id)
+            detail = self._fetch_product_detail(p.external_id, credit_type="Enrichment")
             if detail:
                 seller = detail.get("seller", "")
                 brand = detail.get("brand", "")
@@ -202,7 +202,7 @@ class AmazonScraper(SerpApiBaseScraper):
             logger.debug("Could not load cached sellers — continuing without cache.")
             return {}
 
-    def _fetch_product_detail(self, asin: str) -> dict | None:
+    def _fetch_product_detail(self, asin: str, credit_type: str = "Enrichment") -> dict | None:
         """Fetch brand/seller/BSR for a single ASIN via SerpApi amazon_product engine.
 
         Returns ``{"brand": ..., "seller": ..., "bsr_categories": [...]}`` or *None* on failure.
@@ -213,7 +213,7 @@ class AmazonScraper(SerpApiBaseScraper):
                 "engine": "amazon_product",
                 "asin": asin,
                 "amazon_domain": "amazon.de",
-            })
+            }, credit_type=credit_type)
             product_info = raw.get("product_information", {})
             brand = (
                 product_info.get("brand", "")

@@ -27,6 +27,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
     MAX_PAGES: int = 10  # maximum pages to fetch per scrape
     _request_max_pages: int | None = None
     _credits_used: int = 0  # tracks API credits consumed during this scrape run
+    _credit_breakdown: dict = {}  # e.g. {"Suche": 5, "Enrichment": 48}
     _pages_scraped: int = 0  # tracks pages fetched during this scrape run
 
     # ── class-level rate-limiter state (shared by all SerpApi scrapers) ──
@@ -87,8 +88,11 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
             cls._last_call_ts = time.monotonic()
 
     # ── search with retry ────────────────────────────────────────────────
-    def _search(self, params: dict) -> dict:
+    def _search(self, params: dict, credit_type: str = "Suche") -> dict:
         """Execute a SerpApi search with retry + rate-limiting.
+
+        *credit_type* labels what this API call is for in the breakdown
+        (e.g. ``"Suche"``, ``"Enrichment"``, ``"Beschreibung"``).
 
         Requires ``google-search-results`` to be installed and
         ``SERPAPI_KEY`` to be set in Django settings.
@@ -122,6 +126,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                     raise RuntimeError(f"SerpApi error: {result['error']}")
 
                 self._credits_used += 1
+                self._credit_breakdown[credit_type] = self._credit_breakdown.get(credit_type, 0) + 1
                 logger.info(
                     "SerpApi call succeeded (attempt %d/%d, engine=%s)",
                     attempt, max_retries, self.ENGINE,

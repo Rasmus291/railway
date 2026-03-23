@@ -35,6 +35,7 @@ class ScrapeReport:
     products_updated: int = 0
     duration_seconds: float = 0.0
     credits_used: int = 0
+    credit_breakdown: dict = field(default_factory=dict)
     pages_scraped: int = 0
     error_message: str = ""
     success: bool = True

@@ -25,6 +25,7 @@ class ScrapeResult(models.Model):
     pages_scraped = models.IntegerField(null=True, blank=True, help_text="Number of pages scraped")
     duration_seconds = models.FloatField(null=True, blank=True)
     credits_used = models.IntegerField(null=True, blank=True, help_text="API credits consumed by this scrape")
+    credit_breakdown = models.JSONField(null=True, blank=True, help_text="Breakdown of credit usage by type")
     error_message = models.TextField(blank=True, default="")
     scraped_at = models.DateTimeField(auto_now_add=True)
 

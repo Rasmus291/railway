@@ -217,8 +217,17 @@
                 var dateStr = d.scraped_at ? new Date(d.scraped_at).toLocaleDateString('de-DE', {day:'2-digit',month:'2-digit'}) : '';
                 var timeStr = d.scraped_at ? new Date(d.scraped_at).toLocaleTimeString('de-DE', {hour:'2-digit',minute:'2-digit'}) : '';
 
-                html += '<div class="credit-bar" style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:' + chartHeight + 'px;min-width:' + barWidth + 'px;"' +
-                    ' data-tooltip=\"#' + d.id + ' ' + esc(d.platform) + '\n' + (d.query ? 'Suchbegriff: ' + d.query : '(kein Suchbegriff)') + '\n' + dateStr + ' ' + timeStr + '\nCredits: ' + credits + '\nSeiten: ' + (d.pages_scraped || '–') + '\nProdukte: ' + d.products_found + '\nDauer: ' + (d.duration_seconds ? parseFloat(d.duration_seconds).toFixed(0) + 's' : '–') + '\">' +
+                var breakdownStr = '';
+                if (d.credit_breakdown) {
+                    var parts = [];
+                    Object.keys(d.credit_breakdown).forEach(function(k) {
+                        parts.push(k + ': ' + d.credit_breakdown[k]);
+                    });
+                    if (parts.length) breakdownStr = '\n  → ' + parts.join(', ');
+                }
+
+                html += '<div class=\"credit-bar\" style=\"display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:' + chartHeight + 'px;min-width:' + barWidth + 'px;\"' +
+                    ' data-tooltip=\"#' + d.id + ' ' + esc(d.platform) + '\n' + (d.query ? 'Suchbegriff: ' + d.query : '(kein Suchbegriff)') + '\n' + dateStr + ' ' + timeStr + '\nCredits: ' + credits + breakdownStr + '\nSeiten: ' + (d.pages_scraped || '–') + '\nProdukte: ' + d.products_found + '\nDauer: ' + (d.duration_seconds ? parseFloat(d.duration_seconds).toFixed(0) + 's' : '–') + '\">' +
                     (credits > 0 ? '<span style="font-size:0.6rem;color:#555;margin-bottom:1px;">' + credits + '</span>' : '') +
                     '<div style="width:' + barWidth + 'px;height:' + h + 'px;background:' + color + ';opacity:' + opacity + ';border-radius:2px 2px 0 0;transition:height 0.3s;"></div>' +
                     '</div>';

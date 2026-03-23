@@ -31,6 +31,7 @@ class BaseScraper(abc.ABC):
         # Reset credit counter for this run
         if hasattr(self, '_credits_used'):
             self._credits_used = 0
+            self._credit_breakdown = {}
         try:
             raw_products = self._invoke_scrape(query, **kwargs)
             products = categorize_products(apply_filters(normalize_products(raw_products)))
@@ -39,6 +40,7 @@ class BaseScraper(abc.ABC):
                 products_found=len(products),
                 duration_seconds=round(duration, 3),
                 credits_used=getattr(self, '_credits_used', 0),
+                credit_breakdown=dict(getattr(self, '_credit_breakdown', {})),
                 pages_scraped=getattr(self, '_pages_scraped', 0),
                 success=True,
             )
@@ -49,6 +51,7 @@ class BaseScraper(abc.ABC):
             report = ScrapeReport(
                 duration_seconds=round(duration, 3),
                 credits_used=getattr(self, '_credits_used', 0),
+                credit_breakdown=dict(getattr(self, '_credit_breakdown', {})),
                 pages_scraped=getattr(self, '_pages_scraped', 0),
                 error_message=str(exc),
                 success=False,

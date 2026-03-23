@@ -112,6 +112,7 @@ def trigger_scrape(request):
     total_duration = 0.0
     total_credits = 0
     total_pages = 0
+    combined_breakdown: dict = {}
     all_success = True
     errors: list[str] = []
     variant_stats: list[dict] = []
@@ -127,6 +128,8 @@ def trigger_scrape(request):
         total_duration += report.duration_seconds
         total_credits += report.credits_used
         total_pages += report.pages_scraped
+        for k, v in report.credit_breakdown.items():
+            combined_breakdown[k] = combined_breakdown.get(k, 0) + v
 
         if not report.success:
             all_success = False
@@ -166,6 +169,7 @@ def trigger_scrape(request):
         pages_scraped=total_pages or None,
         duration_seconds=round(total_duration, 3),
         credits_used=total_credits or None,
+        credit_breakdown=combined_breakdown or None,
         error_message="; ".join(errors) if errors else "",
     )
 
@@ -358,6 +362,7 @@ def trigger_scrape_async(request):
         total_duration = 0.0
         total_credits = 0
         total_pages = 0
+        combined_breakdown: dict = {}
         all_success = True
         errors: list[str] = []
 
@@ -372,6 +377,8 @@ def trigger_scrape_async(request):
             total_duration += report.duration_seconds
             total_credits += report.credits_used
             total_pages += report.pages_scraped
+            for k, v in report.credit_breakdown.items():
+                combined_breakdown[k] = combined_breakdown.get(k, 0) + v
 
             if not report.success:
                 all_success = False
@@ -503,6 +510,7 @@ def trigger_scrape_async(request):
         sr.pages_scraped = total_pages or None
         sr.duration_seconds = round(total_duration, 3)
         sr.credits_used = total_credits or None
+        sr.credit_breakdown = combined_breakdown or None
         sr.error_message = "; ".join(errors) if errors else ""
         sr.save()
 
@@ -701,6 +709,7 @@ def scrape_credit_history(request):
             "pages_scraped": sr.pages_scraped,
             "products_found": sr.products_found,
             "credits_used": sr.credits_used,
+            "credit_breakdown": sr.credit_breakdown,
             "duration_seconds": sr.duration_seconds,
             "scraped_at": sr.scraped_at.isoformat() if sr.scraped_at else None,
         })
