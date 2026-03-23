@@ -97,6 +97,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
         app = self._get_firecrawl_app()
         all_products: list[ScrapedProduct] = []
         seen_urls: set[str] = set()
+        rank_counter = 0
 
         for page_num in range(1, self._max_pages() + 1):
             url = self._build_search_url(query, page_num)
@@ -118,7 +119,8 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
 
             new_count = 0
             for item in items:
-                product = self._to_scraped_product(item, page_num)
+                rank_counter += 1
+                product = self._to_scraped_product(item, page_num, rank=rank_counter)
                 product.raw_markdown = md
                 if product.url and product.url in seen_urls:
                     continue
@@ -136,7 +138,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
 
     # ── product conversion ───────────────────────────────────────────
 
-    def _to_scraped_product(self, item: dict, page: int) -> ScrapedProduct:
+    def _to_scraped_product(self, item: dict, page: int, rank: int | None = None) -> ScrapedProduct:
         url = item.get("url", "")
         ext_id = stable_external_id(url, item.get("name", ""))
 
@@ -150,7 +152,7 @@ class FirecrawlBaseScraper(BaseScraper, abc.ABC):
             rating=_safe_float(item.get("rating")),
             review_count=_safe_int(item.get("review_count")),
             category=item.get("category", ""),
-            rank=None,
+            rank=rank,
             rank_category=self.RANK_CATEGORY or self.SCRAPER_NAME,
             extra_data={
                 "thumbnail": item.get("image_url", ""),

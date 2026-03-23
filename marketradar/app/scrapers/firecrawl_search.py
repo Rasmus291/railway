@@ -259,9 +259,11 @@ class FirecrawlSearchScraper(BaseScraper):
         # First page already fetched above
         all_products: list[ScrapedProduct] = []
         seen_urls: set[str] = set()
+        rank_counter = 0
 
         for item in items:
-            product = self._to_scraped_product(item, 1, domain)
+            rank_counter += 1
+            product = self._to_scraped_product(item, 1, domain, rank=rank_counter)
             if product.url and product.url in seen_urls:
                 continue
             if product.url:
@@ -287,7 +289,8 @@ class FirecrawlSearchScraper(BaseScraper):
 
             new_count = 0
             for item in items:
-                product = self._to_scraped_product(item, page_num, domain)
+                rank_counter += 1
+                product = self._to_scraped_product(item, page_num, domain, rank=rank_counter)
                 if product.url and product.url in seen_urls:
                     continue
                 if product.url:
@@ -612,7 +615,7 @@ class FirecrawlSearchScraper(BaseScraper):
         return []
 
     @staticmethod
-    def _to_scraped_product(item: dict, page: int, domain: str) -> ScrapedProduct:
+    def _to_scraped_product(item: dict, page: int, domain: str, rank: int | None = None) -> ScrapedProduct:
         url = item.get("url", "")
         ext_id = stable_external_id(url, item.get("name", ""))
 
@@ -630,7 +633,7 @@ class FirecrawlSearchScraper(BaseScraper):
             rating=_safe_float(item.get("rating")),
             review_count=_safe_int(item.get("review_count")),
             category="",
-            rank=None,
+            rank=rank,
             rank_category=domain,
             extra_data={
                 "thumbnail": item.get("image_url", ""),
