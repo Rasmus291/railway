@@ -39,7 +39,7 @@
             </label>
             <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;" id="enrich-label">
                 <input type="checkbox" id="scrape-enrich">
-                Seller/Brand Enrichment (1 Credit/Produkt)
+                <span id="enrich-text">Seller/Brand Enrichment (1 Credit/Produkt)</span>
             </label>
         </div>
 
@@ -232,19 +232,29 @@
         var info = document.getElementById('scraper-info');
         var p = platformData[this.value];
         var enrichCheckbox = document.getElementById('scrape-enrich');
+        var enrichText = document.getElementById('enrich-text');
         if (p && p.scraper_key) {
             info.textContent = 'Scraper: ' + p.scraper_key;
             info.style.color = '#28a745';
             // Auto-check enrichment for Amazon scrapers
             var isAmazon = p.scraper_key.toLowerCase().indexOf('amazon') !== -1;
             enrichCheckbox.checked = isAmazon;
+            if (p.scraper_key.toLowerCase() === 'otto_de') {
+                enrichText.textContent = 'Detail-Enrichment für Bild/Verkäufer/Rating (~1 Firecrawl/Produkt)';
+            } else if (isAmazon) {
+                enrichText.textContent = 'Seller/Brand Enrichment (1 Credit/Produkt)';
+            } else {
+                enrichText.textContent = 'Zusatz-Enrichment';
+            }
         } else if (p) {
             info.textContent = '⚠ Kein Scraper konfiguriert';
             info.style.color = '#dc3545';
             enrichCheckbox.checked = false;
+            enrichText.textContent = 'Zusatz-Enrichment';
         } else {
             info.textContent = '';
             enrichCheckbox.checked = false;
+            enrichText.textContent = 'Seller/Brand Enrichment (1 Credit/Produkt)';
         }
         updateCreditEstimate();
     });
@@ -302,6 +312,12 @@
             var fcCredits = pages * 2;
             parts.push('~' + fcCredits + ' Firecrawl (' + pages + ' Seiten × 2)');
             totalMax = fcCredits;
+            if (enrich) {
+                var detailMin = pages * 20;
+                var detailMax = pages * 50;
+                parts.push('~' + detailMin + '–' + detailMax + ' Firecrawl (Detail-Enrichment)');
+                totalMax += detailMax;
+            }
         }
         // ── Firecrawl Search: pattern discovery + pages ─────────────
         else if (key === 'firecrawl_search') {

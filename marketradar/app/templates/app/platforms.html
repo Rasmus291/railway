@@ -198,7 +198,7 @@
                 ? '<td>' + buildBsrCellPlatform(prod) + '</td>'
                 : '';
             var linkCell = prod.url
-                ? '<td><a href="' + esc(prod.url) + '" target="_blank" title="' + esc(prod.url) + '">🔗</a></td>'
+                ? '<td><a href="' + esc(prod.url) + '" target="_blank" rel="noopener" title="' + esc(prod.url) + '" style="font-size:0.75rem;color:var(--lavita-blue);font-weight:600;text-decoration:none;">Link ↗</a></td>'
                 : '<td>–</td>';
             var eigenId = prod.external_id || prod.canonical_id || (prod.id != null ? prod.id : '–');
             tr.innerHTML =
