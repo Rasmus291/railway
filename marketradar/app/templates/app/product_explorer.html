@@ -162,6 +162,21 @@
 .match-score-mid  { background: #f39c12; }
 .match-score-low  { background: #95a5a6; }
 .match-label { font-size: 0.55rem; color: #888; margin-top: 3px; text-align: center; }
+.merge-btn {
+    margin-top: 6px;
+    background: var(--lavita-orange);
+    color: #fff;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+.merge-btn:hover { background: #c05a10; transform: scale(1.05); }
+.merge-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
 /* ── Stats bar ── */
 .explorer-stats {
@@ -652,6 +667,20 @@
     <span><strong id="statPlatforms">—</strong> Plattformen</span>
 </div>
 
+<!-- ═══════ Matches explanation (hidden by default) ═══════ -->
+<div id="matchesExplanation" style="display:none; background:var(--lavita-bg-light-alt); border-bottom:1px solid var(--lavita-tide-light); padding:12px 24px; font-size:0.75rem; color:#888; line-height:1.5;">
+    <strong style="color:var(--lavita-fg);">Wie funktioniert das Matching?</strong>
+    Produkte werden plattformübergreifend anhand von 5 Signalen verglichen:
+    <strong>Name</strong> (40%), <strong>Marke</strong> (25%), <strong>Preis</strong> (15%), <strong>Menge</strong> (15%) und <strong>Kategorie</strong> (5%).
+    Ab einem Gesamtscore von <strong>≥ 75%</strong> werden Produkte automatisch verknüpft.
+    Hier siehst du Paare mit Score ≥ 50%, die <em>nicht</em> verknüpft sind — prüfe ob sie zusammengehören.
+    <span style="display:inline-block; margin-left:8px;">
+        <span class="match-score-badge match-score-high" style="font-size:0.65rem; padding:1px 6px;">≥75%</span> Hoch
+        <span class="match-score-badge match-score-mid" style="font-size:0.65rem; padding:1px 6px; margin-left:4px;">≥60%</span> Mittel
+        <span class="match-score-badge match-score-low" style="font-size:0.65rem; padding:1px 6px; margin-left:4px;">&lt;60%</span> Niedrig
+    </span>
+</div>
+
 <!-- ═══════ Results body ═══════ -->
 <div class="explorer-body">
 
@@ -742,11 +771,13 @@
     // Variant filter state
     let variantFilter = 'all';  // 'all' | '1' | '2+'
     const $variantBtns = document.querySelectorAll('.variant-btn');
+    const $matchesExplanation = document.getElementById('matchesExplanation');
     $variantBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             $variantBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             variantFilter = btn.dataset.variant;
+            $matchesExplanation.style.display = variantFilter === 'matches' ? 'block' : 'none';
             loadProducts(1);
         });
     });
@@ -795,7 +826,7 @@
         const priceA = a.price != null ? parseFloat(a.price).toLocaleString('de-DE', {style:'currency',currency:'EUR'}) : '—';
         const priceB = b.price != null ? parseFloat(b.price).toLocaleString('de-DE', {style:'currency',currency:'EUR'}) : '—';
         return `
-        <div class="match-pair">
+        <div class="match-pair" id="match-pair-${a.id}-${b.id}">
             <a class="match-pair-side" href="/product/${a.id}/" style="text-decoration:none;color:inherit;">
                 ${thumbA}
                 <div class="mp-info">
@@ -803,9 +834,10 @@
                     <div class="mp-meta">${platformBadge(a.platform)} ${a.canonical_id} · ${priceA}</div>
                 </div>
             </a>
-            <div class="match-center">
+            <div class="match-pair-center">
                 <span class="match-score-badge ${scoreClass}">${(pair.score * 100).toFixed(0)}%</span>
                 <div class="match-label">Name: ${(pair.name_sim * 100).toFixed(0)}%</div>
+                <button type="button" class="merge-btn" onclick="mergeProducts(${a.id}, ${b.id}, this)" title="Diese Produkte verknüpfen">🔗 Verknüpfen</button>
             </div>
             <a class="match-pair-side" href="/product/${b.id}/" style="text-decoration:none;color:inherit;">
                 ${thumbB}
@@ -815,6 +847,37 @@
                 </div>
             </a>
         </div>`;
+    }
+
+    async function mergeProducts(aId, bId, btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳';
+        try {
+            const resp = await fetch('/api/merge-canonical-ids/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+                body: JSON.stringify({ product_a_id: aId, product_b_id: bId })
+            });
+            const data = await resp.json();
+            if (data.status === 'ok') {
+                const pairEl = document.getElementById(`match-pair-${aId}-${bId}`);
+                if (pairEl) {
+                    pairEl.style.transition = 'opacity 0.3s, max-height 0.3s';
+                    pairEl.style.opacity = '0';
+                    pairEl.style.maxHeight = '0';
+                    pairEl.style.overflow = 'hidden';
+                    pairEl.style.marginBottom = '0';
+                    pairEl.style.padding = '0';
+                    setTimeout(() => pairEl.remove(), 350);
+                }
+            } else {
+                btn.textContent = '❌';
+                btn.title = data.error || 'Fehler';
+            }
+        } catch (err) {
+            btn.textContent = '❌';
+            btn.title = err.message;
+        }
     }
 
     // ── Build one result card (list view) — group edition ──
@@ -976,6 +1039,7 @@
             $variantBtns.forEach(b => {
                 b.classList.toggle('active', b.dataset.variant === variantFilter);
             });
+            $matchesExplanation.style.display = variantFilter === 'matches' ? 'block' : 'none';
             return state.page || 1;
         }
         return 1;

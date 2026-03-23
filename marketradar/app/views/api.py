@@ -1941,6 +1941,7 @@ def potential_matches(request):
         _score_name,
         _get_brand_name,
         normalize_brand,
+        strip_quantity_from_name,
     )
 
     min_score = float(request.query_params.get("min_score", "0.50"))
@@ -1948,6 +1949,14 @@ def potential_matches(request):
     products = list(
         Product.objects.select_related("brand", "platform").all()
     )
+
+    # Pre-compute brand + name words for fast filtering
+    product_info = {}
+    for p in products:
+        brand = normalize_brand(_get_brand_name(p)).lower()
+        core = strip_quantity_from_name(p.name)
+        words = set(core.split()) if core else set()
+        product_info[p.id] = (brand, words)
 
     by_platform = defaultdict(list)
     for p in products:
@@ -1962,14 +1971,21 @@ def potential_matches(request):
             prods_b = by_platform[plat_b]
 
             for pa in prods_a:
-                brand_a = normalize_brand(_get_brand_name(pa)).lower()
+                brand_a, words_a = product_info[pa.id]
                 for pb in prods_b:
-                    brand_b = normalize_brand(_get_brand_name(pb)).lower()
-                    # Quick pre-filter: brands must overlap
+                    brand_b, words_b = product_info[pb.id]
+
+                    # Quick pre-filter 1: brands must overlap
                     if brand_a and brand_b:
                         if brand_a != brand_b:
                             if brand_a not in brand_b and brand_b not in brand_a:
                                 continue
+
+                    # Quick pre-filter 2: at least 1 shared significant word
+                    if words_a and words_b:
+                        shared = words_a & words_b
+                        if not any(len(w) >= 4 for w in shared):
+                            continue
 
                     score = compute_match_score(pa, pb)
                     if score >= min_score:
@@ -2006,4 +2022,79 @@ def potential_matches(request):
     return Response({
         "count": len(pairs),
         "results": pairs[:100],
+    })
+
+
+@api_view(["POST"])
+def merge_canonical_ids(request):
+    """Merge two products into the same canonical_id group.
+
+    POST /api/merge-canonical-ids/
+    Body: { "product_a_id": 123, "product_b_id": 456 }
+
+    Logic:
+        - If one product has a canonical_id and the other doesn't → use the existing one
+        - If both have canonical_ids → merge all products with the higher P-number
+          into the lower P-number group
+        - If neither has a canonical_id → generate a new one for both
+    """
+    import re as _re
+    from marketradar.app.shared.product_matcher import _next_p_id
+
+    a_id = request.data.get("product_a_id")
+    b_id = request.data.get("product_b_id")
+
+    if not a_id or not b_id:
+        return Response({"error": "product_a_id and product_b_id required"}, status=400)
+
+    try:
+        pa = Product.objects.get(id=a_id)
+        pb = Product.objects.get(id=b_id)
+    except Product.DoesNotExist:
+        return Response({"error": "Product not found"}, status=404)
+
+    cid_a = pa.canonical_id or ""
+    cid_b = pb.canonical_id or ""
+
+    if cid_a and cid_b:
+        # Both have canonical_ids → merge into the LOWER P-number
+        try:
+            num_a = int(cid_a[1:]) if _re.match(r"^P\d+$", cid_a) else 999999
+            num_b = int(cid_b[1:]) if _re.match(r"^P\d+$", cid_b) else 999999
+        except ValueError:
+            num_a, num_b = 0, 1
+
+        if num_a <= num_b:
+            winner, loser = cid_a, cid_b
+        else:
+            winner, loser = cid_b, cid_a
+
+        # Merge all products with the loser canonical_id into the winner
+        merged = Product.objects.filter(canonical_id=loser).update(canonical_id=winner)
+        canonical_id = winner
+    elif cid_a:
+        pb.canonical_id = cid_a
+        pb.save(update_fields=["canonical_id"])
+        canonical_id = cid_a
+        merged = 1
+    elif cid_b:
+        pa.canonical_id = cid_b
+        pa.save(update_fields=["canonical_id"])
+        canonical_id = cid_b
+        merged = 1
+    else:
+        # Neither has a canonical_id → generate a new one
+        canonical_id = _next_p_id()
+        pa.canonical_id = canonical_id
+        pa.save(update_fields=["canonical_id"])
+        pb.canonical_id = canonical_id
+        pb.save(update_fields=["canonical_id"])
+        merged = 2
+
+    return Response({
+        "status": "ok",
+        "canonical_id": canonical_id,
+        "merged_count": merged,
+        "product_a": {"id": pa.id, "name": pa.name[:60]},
+        "product_b": {"id": pb.id, "name": pb.name[:60]},
     })

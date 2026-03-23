@@ -27,6 +27,7 @@ from .api import (
     watchlist_ids,
     scrape_credit_history,
     potential_matches,
+    merge_canonical_ids,
 )
 from .pages import (
     dashboard,
@@ -72,6 +73,7 @@ __all__ = [
     "watchlist_ids",
     "scrape_credit_history",
     "potential_matches",
+    "merge_canonical_ids",
     "dashboard",
     "platforms",
     "products",
