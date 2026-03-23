@@ -234,7 +234,8 @@ a    .badge-ad { background:#ff9800; color:#fff; }
             <th>Pos.-Änderung</th>
             <th>Bewertung</th>
             <th>Anz. Bewertungen</th>
-            <th>Rank / BSR</th>
+            <th>Position</th>
+            <th>BSR Rang</th>
             <th>Mind. verkauft</th>
             <th>Genaue Verkäufe</th>
             <th>Geschätzte Verkäufe</th>
@@ -731,6 +732,7 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                     '<td>' + rankChangeCell + '</td>' +
                     '<td>' + (p.rating != null ? '★ ' + parseFloat(p.rating).toFixed(1) : '–') + '</td>' +
                     '<td>' + (p.review_count != null ? p.review_count.toLocaleString('de-DE') : '–') + '</td>' +
+                    '<td>' + buildPositionCell(p) + '</td>' +
                     '<td>' + buildBsrCell(p) + '</td>' +
                     '<td>' + (p.min_sales != null ? p.min_sales.toLocaleString('de-DE') + '+' : '–') + '</td>' +
                     '<td>' + (p.exact_sales != null ? p.exact_sales.toLocaleString('de-DE') : '–') + '</td>' +
@@ -823,7 +825,12 @@ a    .badge-ad { background:#ff9800; color:#fff; }
         return parts.length ? parts.join('<br>') : '–';
     }
 
-    // Build the BSR cell: interactive category selector with prominent rank display
+    // Build the Position cell: show search result rank (optional, mostly for non-Amazon)
+    function buildPositionCell(p) {
+        return p.rank != null ? '#' + p.rank.toLocaleString('de-DE') : '–';
+    }
+
+    // Build the BSR cell: interactive category selector with prominent rank display (Amazon only)
     function buildBsrCell(p) {
         var bsrCats = (p.extra_data && p.extra_data.bsr_categories) || [];
         if (bsrCats.length > 1) {
@@ -835,19 +842,15 @@ a    .badge-ad { background:#ff9800; color:#fff; }
                 options += '<option value="' + i + '" data-rank="' + (cat.rank != null ? cat.rank : '') + '">' + esc(cat.category) + '</option>';
             }
             return '<div style="text-align:center;">' +
-                '<span id="' + uid + '" style="font-weight:700;font-size:0.95rem;display:block;margin-bottom:2px;">' + firstRank + '</span>' +
+                '<span id="' + uid + '" style="font-weight:700;font-size:0.95rem;display:block;margin-bottom:2px;color:#d4af37;">★ ' + firstRank + '</span>' +
                 '<select class="bsr-cat-select" data-rank-id="' + uid + '" ' +
-                    'style="font-size:0.68rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;width:100%;background:#f8f9fa;">' +
+                    'style="font-size:0.68rem;padding:1px 3px;border:1px solid #ccc;border-radius:3px;max-width:200px;width:100%;background:#fffef0;">' +
                     options + '</select></div>';
         } else if (bsrCats.length === 1) {
             var cat = bsrCats[0];
             var rankStr = cat.rank != null ? '#' + cat.rank.toLocaleString('de-DE') : '–';
-            return '<div style="text-align:center;"><span style="font-weight:700;font-size:0.95rem;">' + rankStr + '</span>' +
-                '<br><span style="font-size:0.65rem;color:#888;">' + esc(cat.category) + '</span></div>';
-        }
-        // Fallback: show search position + rank_category if available
-        if (p.rank != null) {
-            return 'Pos. ' + p.rank + (p.rank_category ? ' <span style="font-size:0.7rem;color:#888;">(' + esc(p.rank_category) + ')</span>' : '');
+            return '<div style="text-align:center;"><span style="font-weight:700;font-size:0.95rem;color:#d4af37;">★ ' + rankStr + '</span>' +
+                '<br><span style="font-size:0.65rem;color:#666;">' + esc(cat.category) + '</span></div>';
         }
         return '–';
     }

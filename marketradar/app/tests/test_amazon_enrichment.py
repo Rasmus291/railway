@@ -77,8 +77,8 @@ class TestEnrichSellerBrand(TestCase):
             self.scraper._enrich_seller_brand(products)
             # A1 from cache, A2 and A3 from API
             self.assertEqual(mock_fetch.call_count, 2)
-            mock_fetch.assert_any_call("A2")
-            mock_fetch.assert_any_call("A3")
+            mock_fetch.assert_any_call("A2", credit_type="Enrichment")
+            mock_fetch.assert_any_call("A3", credit_type="Enrichment")
             self.assertEqual(products[0].seller_name, "Cached")
             self.assertEqual(products[1].seller_name, "Brand2")  # brand as fallback
             self.assertEqual(products[2].seller_name, "Seller3")
@@ -254,40 +254,6 @@ class TestScrapeEnrichDetailsParam(TestCase):
         ) as mock_enrich:
             self.scraper.scrape("test query", enrich_details=False)
             mock_enrich.assert_not_called()
-
-
-class TestScrapeDescriptionEnrichmentParam(TestCase):
-    """Tests that enrich_descriptions controls description detail calls."""
-
-    def setUp(self):
-        self.scraper = AmazonScraper()
-
-    def test_description_enrich_not_called_by_default(self):
-        with patch.object(
-            self.scraper, "_search_all_pages", return_value=[]
-        ), patch.object(
-            self.scraper, "_enrich_missing_descriptions"
-        ) as mock_desc:
-            self.scraper.scrape("test query")
-            mock_desc.assert_not_called()
-
-    def test_description_enrich_called_when_true(self):
-        with patch.object(
-            self.scraper, "_search_all_pages", return_value=[]
-        ), patch.object(
-            self.scraper, "_enrich_missing_descriptions"
-        ) as mock_desc:
-            self.scraper.scrape("test query", enrich_descriptions=True)
-            mock_desc.assert_called_once()
-
-    def test_description_enrich_not_called_when_false(self):
-        with patch.object(
-            self.scraper, "_search_all_pages", return_value=[]
-        ), patch.object(
-            self.scraper, "_enrich_missing_descriptions"
-        ) as mock_desc:
-            self.scraper.scrape("test query", enrich_descriptions=False)
-            mock_desc.assert_not_called()
 
 
 class TestLoadCachedSellers(TestCase):

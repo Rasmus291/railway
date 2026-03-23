@@ -18,7 +18,6 @@ class AmazonScraper(SerpApiBaseScraper):
         self,
         query: str,
         enrich_details: bool = False,
-        enrich_descriptions: bool = False,
     ) -> list[ScrapedProduct]:
         items = self._search_all_pages(
             {"k": query, "amazon_domain": "amazon.de"},
@@ -56,41 +55,10 @@ class AmazonScraper(SerpApiBaseScraper):
                 )
             )
 
-        # Optional description enrichment (cache first, then amazon_product detail API).
-        if enrich_descriptions:
-            self._enrich_missing_descriptions(results)
-
         if enrich_details:
             self._enrich_seller_brand(results)
 
         return results
-
-    def _enrich_missing_descriptions(self, products: list[ScrapedProduct]) -> None:
-        """Ensure Amazon products have a useful description for scoring/search.
-
-        This runs on every scrape. It first reuses already stored DB descriptions and
-        only calls the detail API for truly missing ASINs.
-        """
-        needs = [
-            p for p in products
-            if p.external_id and not str((p.extra_data or {}).get("description", "")).strip()
-        ]
-        if not needs:
-            return
-
-        cached_desc = self._load_cached_descriptions([p.external_id for p in needs])
-        remaining: list[ScrapedProduct] = []
-        for p in needs:
-            desc = str(cached_desc.get(p.external_id, "")).strip()
-            if desc:
-                p.extra_data["description"] = desc
-            else:
-                remaining.append(p)
-
-        for p in remaining:
-            detail = self._fetch_product_detail(p.external_id, credit_type="Beschreibung")
-            if detail and detail.get("description"):
-                p.extra_data["description"] = detail["description"]
 
     # ------------------------------------------------------------------
     # Product-detail enrichment (amazon_product engine)
@@ -153,35 +121,11 @@ class AmazonScraper(SerpApiBaseScraper):
                     p.extra_data["description"] = detail["description"]
                 logger.debug(
                     "Enriched ASIN %s → seller=%r, brand=%r, bsr_cats=%d",
-                    p.external_id, seller, brand,
+                    p.external_id,
+                    seller,
+                    brand,
                     len(detail.get("bsr_categories", [])),
                 )
-
-    def _load_cached_descriptions(self, asins: list[str]) -> dict[str, str]:
-        """Return {asin: description} for already stored Amazon products."""
-        try:
-            from marketradar.app.models import Product, Platform
-
-            platform = Platform.objects.filter(scraper_key=self.SCRAPER_KEY).first()
-            if not platform:
-                return {}
-
-            rows = (
-                Product.objects
-                .filter(platform=platform, external_id__in=asins)
-                .values_list("external_id", "extra_data")
-            )
-            data: dict[str, str] = {}
-            for external_id, extra in rows:
-                if not isinstance(extra, dict):
-                    continue
-                desc = str(extra.get("description", "")).strip()
-                if desc:
-                    data[str(external_id)] = desc
-            return data
-        except Exception:
-            logger.debug("Could not load cached descriptions — continuing without cache.")
-            return {}
 
     def _load_cached_sellers(self, asins: list[str]) -> dict[str, str]:
         """Return {asin: seller_name} for ASINs already stored in the DB."""
@@ -238,11 +182,12 @@ class AmazonScraper(SerpApiBaseScraper):
                 or []
             )
             bsr_categories = _extract_bsr_list(bsr_raw)
+
             # Extract product description from feature bullets, free text, and key attributes
             description_parts = []
             about_item = raw.get("about_item", []) or raw.get("feature_snippets", []) or raw.get("about_this_item", [])
             if about_item and isinstance(about_item, list):
-                description_parts = [str(f) for f in about_item[:7]]  # first 7 bullets
+                description_parts = [str(feature) for feature in about_item[:7]]
             if not description_parts:
                 desc = raw.get("description", "") or product_info.get("description", "")
                 if desc:
@@ -250,7 +195,7 @@ class AmazonScraper(SerpApiBaseScraper):
             description_parts.extend(
                 _extract_attribute_description_parts(raw, product_info, product_details)
             )
-            # Keep order, drop empties/duplicates
+
             deduped_parts: list[str] = []
             seen_parts: set[str] = set()
             for part in description_parts:
@@ -262,8 +207,14 @@ class AmazonScraper(SerpApiBaseScraper):
                     continue
                 seen_parts.add(key)
                 deduped_parts.append(text)
+
             description = " | ".join(deduped_parts)
-            return {"brand": brand, "seller": seller, "bsr_categories": bsr_categories, "description": description}
+            return {
+                "brand": brand,
+                "seller": seller,
+                "bsr_categories": bsr_categories,
+                "description": description,
+            }
         except Exception as exc:
             logger.warning("Detail fetch failed for ASIN %s: %s", asin, exc)
             return None
@@ -364,7 +315,7 @@ def _extract_bsr_list(bsr) -> list[dict]:
     - List of dicts with ``category`` + ``rank`` (search results)
     - Single dict variant of either format
 
-    Returns a list of ``{"category": ..., "rank": ...}`` dicts.
+    Returns a list of ``{"category": ..., "rank": ...}`` dicts, sorted by rank (best first).
     """
     import re
     if not bsr:
@@ -384,6 +335,9 @@ def _extract_bsr_list(bsr) -> list[dict]:
                 category = m.group(1).strip()
         if category:
             result.append({"category": category, "rank": rank})
+    
+    # Sort by rank (best = lowest number first)
+    result.sort(key=lambda x: x["rank"] if x["rank"] is not None else float('inf'))
     return result
 
 

@@ -39,11 +39,7 @@
             </label>
             <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;" id="enrich-label">
                 <input type="checkbox" id="scrape-enrich">
-                <span id="enrich-text">Seller/Brand Enrichment (1 Credit/Produkt)</span>
-            </label>
-            <label style="font-size:0.85rem;display:flex;align-items:center;gap:0.3rem;" id="desc-enrich-label">
-                <input type="checkbox" id="scrape-enrich-descriptions">
-                <span id="desc-enrich-text">Beschreibung nachladen (zusätzliche SerpApi-Calls)</span>
+                <span id="enrich-text">Detail-Enrichment (1 Credit/Produkt): Seller, Brand, BSR, Beschreibung</span>
             </label>
         </div>
 
@@ -340,52 +336,32 @@
         });
     });
 
-    // Show scraper info when platform changes + auto-check enrichment for Amazon
+    // Show scraper info when platform changes
     document.getElementById('scrape-platform').addEventListener('change', function() {
         var info = document.getElementById('scraper-info');
         var p = platformData[this.value];
         var enrichCheckbox = document.getElementById('scrape-enrich');
         var enrichText = document.getElementById('enrich-text');
-        var descEnrichCheckbox = document.getElementById('scrape-enrich-descriptions');
-        var descEnrichText = document.getElementById('desc-enrich-text');
         if (p && p.scraper_key) {
             info.textContent = 'Scraper: ' + p.scraper_key;
             info.style.color = '#28a745';
-            // Keep enrichment optional for Amazon because it can trigger many detail requests.
-            var isAmazon = p.scraper_key.toLowerCase().indexOf('amazon') !== -1;
+            enrichCheckbox.checked = false;
             if (p.scraper_key.toLowerCase() === 'otto_de') {
-                enrichText.textContent = 'Detail-Enrichment für Bild/Verkäufer/Rating (~1 Firecrawl/Produkt)';
-                descEnrichCheckbox.checked = false;
-                descEnrichCheckbox.disabled = true;
-                descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
-            } else if (isAmazon) {
-                enrichCheckbox.checked = false;
-                enrichText.textContent = 'Seller/Brand Enrichment (optional, ~1 Credit/Produkt)';
-                descEnrichCheckbox.disabled = false;
-                descEnrichCheckbox.checked = false;
-                descEnrichText.textContent = 'Beschreibung nachladen (optional, zusätzliche SerpApi-Calls)';
+                enrichText.textContent = 'Detail-Enrichment (optional): Bilder, Verkäufer, Rating (~1 Firecrawl/Produkt)';
+            } else if (p.scraper_key.toLowerCase().indexOf('amazon') !== -1) {
+                enrichText.textContent = 'Detail-Enrichment (optional): Seller, Brand, BSR, Beschreibung (~1 Credit/Produkt)';
             } else {
-                enrichCheckbox.checked = false;
-                enrichText.textContent = 'Zusatz-Enrichment';
-                descEnrichCheckbox.checked = false;
-                descEnrichCheckbox.disabled = true;
-                descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
+                enrichText.textContent = 'Detail-Enrichment (optional)';
             }
         } else if (p) {
             info.textContent = '⚠ Kein Scraper konfiguriert';
             info.style.color = '#dc3545';
             enrichCheckbox.checked = false;
-            enrichText.textContent = 'Zusatz-Enrichment';
-            descEnrichCheckbox.checked = false;
-            descEnrichCheckbox.disabled = true;
-            descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
+            enrichText.textContent = 'Detail-Enrichment (optional)';
         } else {
             info.textContent = '';
             enrichCheckbox.checked = false;
-            enrichText.textContent = 'Seller/Brand Enrichment (1 Credit/Produkt)';
-            descEnrichCheckbox.checked = false;
-            descEnrichCheckbox.disabled = true;
-            descEnrichText.textContent = 'Beschreibung nachladen (nur Amazon)';
+            enrichText.textContent = 'Detail-Enrichment (1 Credit/Produkt): Seller, Brand, BSR, Beschreibung';
         }
         updateCreditEstimate();
     });
@@ -597,7 +573,6 @@
             query: document.getElementById('scrape-query').value,
             page_limit: document.getElementById('scrape-page-limit').value,
             enrich_details: document.getElementById('scrape-enrich').checked,
-            enrich_descriptions: document.getElementById('scrape-enrich-descriptions').checked,
         };
 
         btn.disabled = true;

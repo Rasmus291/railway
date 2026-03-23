@@ -53,7 +53,6 @@ def trigger_scrape(request):
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
     page_limit = request.data.get("page_limit")
     enrich_details = request.data.get("enrich_details", False)
-    enrich_descriptions = request.data.get("enrich_descriptions", False)
 
     if not platform_id:
         return Response(
@@ -122,7 +121,6 @@ def trigger_scrape(request):
             variant_query,
             target_url=target_url,
             enrich_details=enrich_details,
-            enrich_descriptions=enrich_descriptions,
             platform_id=platform.id,
         )
         total_duration += report.duration_seconds
@@ -309,7 +307,6 @@ def trigger_scrape_async(request):
     platform_id = request.data.get("platform_id") or request.data.get("competitor_id")
     page_limit = request.data.get("page_limit")
     enrich_details = request.data.get("enrich_details", False)
-    enrich_descriptions = request.data.get("enrich_descriptions", False)
 
     if not platform_id:
         return Response(
@@ -371,7 +368,6 @@ def trigger_scrape_async(request):
                 variant_query,
                 target_url=target_url,
                 enrich_details=enrich_details,
-                enrich_descriptions=enrich_descriptions,
                 platform_id=platform.id,
             )
             total_duration += report.duration_seconds
