@@ -210,7 +210,7 @@ class SerpApiBaseScraper(BaseScraper, abc.ABC):
                 if "start" in params or self.ENGINE == "google_shopping":
                     params["start"] = next_start
                 elif "page" in params or self.ENGINE == "amazon":
-                    params["page"] = (params.get("page", 1)) + 1
+                    params["page"] = int(params.get("page", 1)) + 1
                 else:
                     params["start"] = next_start
             else:
