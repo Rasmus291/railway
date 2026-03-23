@@ -612,7 +612,18 @@
     <!-- Results count + view switcher -->
     <div class="results-header" id="resultsHeader" style="display:none;">
         <div class="results-count"><span id="resultsCountText"></span></div>
-        <div class="view-switcher">
+        <div class="view-switcher" style="display:flex;gap:0.75rem;align-items:center;">
+            <label>Anzeige:</label>
+            <select id="pageSize" style="font-size:0.82rem;padding:4px 6px;border-radius:6px;border:1px solid #ccc;cursor:pointer;">
+                <option value="20">20</option>
+                <option value="40" selected>40</option>
+                <option value="60">60</option>
+                <option value="80">80</option>
+                <option value="100">100</option>
+                <option value="150">150</option>
+                <option value="200">200</option>
+                <option value="9999">Alle</option>
+            </select>
             <label>Ansicht:</label>
             <select id="viewMode">
                 <option value="tiles" selected>📱 Kacheln</option>
@@ -650,7 +661,7 @@
 (function() {
     // ── Config ──
     const API_BASE   = '/api/product-groups/';
-    const PAGE_SIZE  = 25;
+    let pageSize     = 40;
     let currentPage  = 1;
     let totalCount   = 0;
 
@@ -663,6 +674,7 @@
     const $countText  = document.getElementById('resultsCountText');
     const $pagination = document.getElementById('explorerPagination');
     const $viewMode   = document.getElementById('viewMode');
+    const $pageSize   = document.getElementById('pageSize');
 
     const $platform   = document.getElementById('filterPlatform');
     const $sort       = document.getElementById('filterSort');
@@ -813,7 +825,8 @@
             relevance: $relevance.value,
             page: currentPage,
             view: $viewMode.value,
-            variants: variantFilter
+            variants: variantFilter,
+            pageSize: pageSize
         };
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
@@ -826,6 +839,7 @@
         if (state.page > 1)                        p.set('page', state.page);
         if (state.view !== 'tiles')                p.set('view', state.view);
         if (state.variants && state.variants !== 'all') p.set('variants', state.variants);
+        if (state.pageSize && state.pageSize !== 40) p.set('page_size', state.pageSize);
         const qs = p.toString();
         history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
     }
@@ -843,7 +857,8 @@
                 relevance: urlP.has('relevance_min') ? urlP.get('relevance_min') : '1',
                 page: parseInt(urlP.get('page')) || 1,
                 view: urlP.get('view') || 'tiles',
-                variants: urlP.get('variants') || 'all'
+                variants: urlP.get('variants') || 'all',
+                pageSize: parseInt(urlP.get('page_size')) || 40
             };
         } else {
             const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -858,6 +873,9 @@
             $sort.value      = state.sort || '-last_seen_at';
             $relevance.value = state.relevance != null ? state.relevance : '1';
             $viewMode.value  = state.view || 'tiles';
+            // Restore page size
+            pageSize = state.pageSize || 40;
+            $pageSize.value  = pageSize;
             // Restore variant filter
             variantFilter = state.variants || 'all';
             $variantBtns.forEach(b => {
@@ -884,7 +902,7 @@
 
         const params = new URLSearchParams();
         params.set('page', currentPage);
-        params.set('page_size', PAGE_SIZE);
+        params.set('page_size', pageSize);
 
         const search = $search.value.trim();
         if (search)             params.set('search', search);
@@ -914,7 +932,7 @@
             renderResults(items);
 
             // Pagination
-            const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+            const totalPages = Math.ceil(totalCount / pageSize);
             if (totalPages > 1) {
                 $pagination.style.display = 'flex';
                 $pagination.innerHTML = '';
@@ -1005,6 +1023,12 @@
     });
     [$platform, $sort, $relevance].forEach(el => {
         el.addEventListener('change', () => loadProducts(1));
+    });
+
+    // Page size change
+    $pageSize.addEventListener('change', () => {
+        pageSize = parseInt($pageSize.value) || 40;
+        loadProducts(1);
     });
 
     // View mode toggle
