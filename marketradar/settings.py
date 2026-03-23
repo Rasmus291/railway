@@ -149,10 +149,10 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 # SerpApi
-SERPAPI_KEY = os.getenv('SERPAPI_KEY', '')
+SERPAPI_KEY = os.getenv('SERPAPI_KEY', '').strip()
 
 # Firecrawl
-FIRECRAWL_API_KEY = os.getenv('FIRECRAWL_API_KEY', '')
+FIRECRAWL_API_KEY = os.getenv('FIRECRAWL_API_KEY', '').strip()
 FIRECRAWL_API_URL = os.getenv('FIRECRAWL_API_URL', 'https://api.firecrawl.dev/v1/scrape')
 FIRECRAWL_TIMEOUT_SECONDS = int(os.getenv('FIRECRAWL_TIMEOUT_SECONDS', '30'))
 
