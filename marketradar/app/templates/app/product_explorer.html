@@ -105,6 +105,64 @@
 .variant-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
 .variant-btn.active { background: var(--lavita-orange); color: #fff; border-color: var(--lavita-orange); }
 
+/* ── Match pair cards ── */
+.match-pair {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    background: var(--lavita-bg-light);
+    border-radius: 12px;
+    border: 1px solid var(--lavita-tide-light);
+    overflow: hidden;
+    margin-bottom: 10px;
+    transition: box-shadow 0.15s;
+}
+.match-pair:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.10); }
+.match-pair-side {
+    flex: 1;
+    padding: 12px 14px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+}
+.match-pair-side img {
+    width: 48px; height: 48px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #fff;
+    flex-shrink: 0;
+}
+.match-pair-side .mp-info { min-width: 0; flex: 1; }
+.match-pair-side .mp-name {
+    font-size: 0.78rem; font-weight: 600; color: var(--lavita-fg);
+    overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.match-pair-side .mp-meta {
+    font-size: 0.65rem; color: #888; margin-top: 2px;
+}
+.match-pair-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 12px;
+    background: var(--lavita-bg-light-alt);
+    border-left: 1px solid var(--lavita-tide-light);
+    border-right: 1px solid var(--lavita-tide-light);
+    min-width: 80px;
+}
+.match-score-badge {
+    font-size: 0.85rem; font-weight: 700;
+    padding: 3px 10px; border-radius: 10px;
+    color: #fff;
+}
+.match-score-high { background: #e74c3c; }
+.match-score-mid  { background: #f39c12; }
+.match-score-low  { background: #95a5a6; }
+.match-label { font-size: 0.55rem; color: #888; margin-top: 3px; text-align: center; }
+
 /* ── Stats bar ── */
 .explorer-stats {
     display: flex;
@@ -583,6 +641,7 @@
             <button type="button" class="variant-btn active" data-variant="all">Alle</button>
             <button type="button" class="variant-btn" data-variant="1">1 Variante</button>
             <button type="button" class="variant-btn" data-variant="2+">2+ Varianten</button>
+            <button type="button" class="variant-btn" data-variant="matches" style="margin-left:8px;" title="Produkte die ähnlich sind aber nicht verknüpft wurden">⚠ Mögliche Matches</button>
         </div>
     </div>
 </div>
@@ -720,6 +779,42 @@
     function truncate(str, max) {
         if (!str) return '';
         return str.length > max ? str.substring(0, max) + '…' : str;
+    }
+
+    // ── Build one match-pair card (for potential matches view) ──
+    function renderMatchPair(pair) {
+        const a = pair.product_a;
+        const b = pair.product_b;
+        const thumbA = a.thumbnail
+            ? `<img src="${a.thumbnail}" alt="" loading="lazy" onerror="this.outerHTML='📦'">`
+            : '📦';
+        const thumbB = b.thumbnail
+            ? `<img src="${b.thumbnail}" alt="" loading="lazy" onerror="this.outerHTML='📦'">`
+            : '📦';
+        const scoreClass = pair.score >= 0.75 ? 'match-score-high' : pair.score >= 0.60 ? 'match-score-mid' : 'match-score-low';
+        const priceA = a.price != null ? parseFloat(a.price).toLocaleString('de-DE', {style:'currency',currency:'EUR'}) : '—';
+        const priceB = b.price != null ? parseFloat(b.price).toLocaleString('de-DE', {style:'currency',currency:'EUR'}) : '—';
+        return `
+        <div class="match-pair">
+            <a class="match-pair-side" href="/product/${a.id}/" style="text-decoration:none;color:inherit;">
+                ${thumbA}
+                <div class="mp-info">
+                    <div class="mp-name">${truncate(a.name, 80)}</div>
+                    <div class="mp-meta">${platformBadge(a.platform)} ${a.canonical_id} · ${priceA}</div>
+                </div>
+            </a>
+            <div class="match-center">
+                <span class="match-score-badge ${scoreClass}">${(pair.score * 100).toFixed(0)}%</span>
+                <div class="match-label">Name: ${(pair.name_sim * 100).toFixed(0)}%</div>
+            </div>
+            <a class="match-pair-side" href="/product/${b.id}/" style="text-decoration:none;color:inherit;">
+                ${thumbB}
+                <div class="mp-info">
+                    <div class="mp-name">${truncate(b.name, 80)}</div>
+                    <div class="mp-meta">${platformBadge(b.platform)} ${b.canonical_id} · ${priceB}</div>
+                </div>
+            </a>
+        </div>`;
     }
 
     // ── Build one result card (list view) — group edition ──
@@ -899,6 +994,40 @@
 
         // Save state
         saveState();
+
+        if (variantFilter === 'matches') {
+            // Special: load potential matches instead of product groups
+            try {
+                const resp = await fetch('/api/potential-matches/');
+                const data = await resp.json();
+                const items = data.results || [];
+                totalCount  = data.count ?? items.length;
+
+                $loading.style.display = 'none';
+
+                if (items.length === 0) {
+                    $empty.style.display = 'block';
+                    $countText.textContent = '0 Ergebnisse';
+                    return;
+                }
+
+                $count.style.display = 'flex';
+                $countText.textContent = `${totalCount.toLocaleString('de-DE')} mögliche Matches`;
+
+                // Render match pairs
+                let html = '';
+                for (const pair of items) {
+                    html += renderMatchPair(pair);
+                }
+                $results.innerHTML = html;
+                return;
+            } catch (err) {
+                console.error('Potential matches error:', err);
+                $loading.style.display = 'none';
+                $empty.style.display = 'block';
+                return;
+            }
+        }
 
         const params = new URLSearchParams();
         params.set('page', currentPage);

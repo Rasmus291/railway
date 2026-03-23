@@ -248,10 +248,17 @@
                 currentWatchlistId = selectId;
                 loadWatchlistEntries(selectId);
                 document.getElementById('watchlist-delete-btn').style.display = '';
-            } else if (wls.length === 1) {
-                sel.value = wls[0].id;
-                currentWatchlistId = wls[0].id;
-                loadWatchlistEntries(wls[0].id);
+            } else if (wls.length > 0) {
+                // Auto-select the watchlist with the most recently added product
+                var best = wls[0];
+                wls.forEach(function(w) {
+                    if (w.last_product_added && (!best.last_product_added || w.last_product_added > best.last_product_added)) {
+                        best = w;
+                    }
+                });
+                sel.value = best.id;
+                currentWatchlistId = best.id;
+                loadWatchlistEntries(best.id);
                 document.getElementById('watchlist-delete-btn').style.display = '';
             } else {
                 currentWatchlistId = null;

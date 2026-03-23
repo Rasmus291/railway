@@ -33,6 +33,7 @@ from .views import (
     watchlist_toggle,
     watchlist_ids,
     scrape_credit_history,
+    potential_matches,
 )
 
 router = DefaultRouter()
@@ -70,4 +71,5 @@ urlpatterns = [
     path("watchlist/toggle/", watchlist_toggle, name="watchlist-toggle"),
     path("watchlist/ids/", watchlist_ids, name="watchlist-ids"),
     path("scrape-credit-history/", scrape_credit_history, name="scrape-credit-history"),
+    path("potential-matches/", potential_matches, name="potential-matches"),
 ]
