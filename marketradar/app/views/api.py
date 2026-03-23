@@ -182,13 +182,25 @@ def trigger_scrape(request):
                 kw_first_seen[variant] = now_iso
         extra["keyword_first_seen"] = kw_first_seen
 
-        # Preserve existing thumbnail if new scrape has none
+        # Preserve existing fields if scrape returned empty values
         new_thumb = extra.get("thumbnail", "")
         existing = Product.objects.filter(
             platform=platform, external_id=p.external_id,
-        ).values_list("extra_data", flat=True).first()
+        ).values("extra_data", "seller_name", "rating", "review_count").first()
         if existing and not new_thumb:
-            extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+            extra["thumbnail"] = (existing.get("extra_data") or {}).get("thumbnail", "")
+
+        seller_value = (p.seller_name or "").strip()
+        if not seller_value and existing:
+            seller_value = (existing.get("seller_name") or "").strip()
+
+        rating_value = Decimal(str(p.rating)) if p.rating is not None else None
+        if rating_value is None and existing:
+            rating_value = existing.get("rating")
+
+        review_count_value = p.review_count
+        if review_count_value is None and existing:
+            review_count_value = existing.get("review_count")
 
         _obj, created = Product.objects.update_or_create(
             platform=platform,
@@ -196,11 +208,11 @@ def trigger_scrape(request):
             defaults={
                 "name": (p.name or "")[:500],
                 "url": p.url,
-                "seller_name": p.seller_name or "",
+                "seller_name": seller_value,
                 "price": Decimal(str(p.price)) if p.price is not None else None,
                 "currency": p.currency,
-                "rating": Decimal(str(p.rating)) if p.rating is not None else None,
-                "review_count": p.review_count,
+                "rating": rating_value,
+                "review_count": review_count_value,
                 "category": p.category,
                 "rank": p.rank,
                 "rank_category": p.rank_category,
@@ -381,13 +393,25 @@ def trigger_scrape_async(request):
                 kw_ranks[variant] = best_rank
             extra["keyword_ranks"] = kw_ranks
 
-            # Preserve existing thumbnail if new scrape has none
+            # Preserve existing fields if scrape returned empty values
             new_thumb = extra.get("thumbnail", "")
             existing = Product.objects.filter(
                 platform=platform, external_id=p.external_id,
-            ).values_list("extra_data", flat=True).first()
+            ).values("extra_data", "seller_name", "rating", "review_count").first()
             if existing and not new_thumb:
-                extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+                extra["thumbnail"] = (existing.get("extra_data") or {}).get("thumbnail", "")
+
+            seller_value = (p.seller_name or "").strip()
+            if not seller_value and existing:
+                seller_value = (existing.get("seller_name") or "").strip()
+
+            rating_value = Decimal(str(p.rating)) if p.rating is not None else None
+            if rating_value is None and existing:
+                rating_value = existing.get("rating")
+
+            review_count_value = p.review_count
+            if review_count_value is None and existing:
+                review_count_value = existing.get("review_count")
 
             _obj, created = Product.objects.update_or_create(
                 platform=platform,
@@ -395,11 +419,11 @@ def trigger_scrape_async(request):
                 defaults={
                     "name": (p.name or "")[:500],
                     "url": p.url,
-                    "seller_name": p.seller_name or "",
+                    "seller_name": seller_value,
                     "price": Decimal(str(p.price)) if p.price is not None else None,
                     "currency": p.currency,
-                    "rating": Decimal(str(p.rating)) if p.rating is not None else None,
-                    "review_count": p.review_count,
+                    "rating": rating_value,
+                    "review_count": review_count_value,
                     "category": p.category,
                     "rank": p.rank,
                     "rank_category": p.rank_category,
@@ -975,13 +999,25 @@ def quick_scrape(request):
     for p in products:
         extra = dict(p.extra_data or {})
 
-        # Preserve existing thumbnail if new scrape has none
+        # Preserve existing fields if scrape returned empty values
         new_thumb = extra.get("thumbnail", "")
         existing = Product.objects.filter(
             platform=platform, external_id=p.external_id,
-        ).values_list("extra_data", flat=True).first()
+        ).values("extra_data", "seller_name", "rating", "review_count").first()
         if existing and not new_thumb:
-            extra["thumbnail"] = (existing or {}).get("thumbnail", "")
+            extra["thumbnail"] = (existing.get("extra_data") or {}).get("thumbnail", "")
+
+        seller_value = (p.seller_name or "").strip()
+        if not seller_value and existing:
+            seller_value = (existing.get("seller_name") or "").strip()
+
+        rating_value = Decimal(str(p.rating)) if p.rating is not None else None
+        if rating_value is None and existing:
+            rating_value = existing.get("rating")
+
+        review_count_value = p.review_count
+        if review_count_value is None and existing:
+            review_count_value = existing.get("review_count")
 
         _obj, created = Product.objects.update_or_create(
             platform=platform,
@@ -989,11 +1025,11 @@ def quick_scrape(request):
             defaults={
                 "name": (p.name or "")[:500],
                 "url": p.url,
-                "seller_name": p.seller_name or "",
+                "seller_name": seller_value,
                 "price": Decimal(str(p.price)) if p.price is not None else None,
                 "currency": p.currency,
-                "rating": Decimal(str(p.rating)) if p.rating is not None else None,
-                "review_count": p.review_count,
+                "rating": rating_value,
+                "review_count": review_count_value,
                 "category": p.category,
                 "rank": p.rank,
                 "rank_category": p.rank_category,
