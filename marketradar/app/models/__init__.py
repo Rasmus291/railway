@@ -1,4 +1,5 @@
 from .brand import Brand
+from .automation_profile import AutomationProfile
 from .platform import Platform
 from .products import Product
 from .product_snapshot import ProductSnapshot
@@ -10,6 +11,7 @@ from .watchlist import Watchlist, WatchlistEntry
 
 __all__ = [
     "Brand",
+    "AutomationProfile",
     "Platform",
     "Product",
     "ProductSnapshot",

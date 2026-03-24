@@ -1,6 +1,7 @@
 """Template-based page views served as HTML."""
 
 from django.shortcuts import render
+from marketradar.app.models import AutomationProfile
 from marketradar.app.models.platform import Platform
 from marketradar.app.shared.keywords import MONITORING_KEYWORDS
 
@@ -14,7 +15,9 @@ def platforms(request):
 
 
 def products(request):
-    return render(request, "app/products.html", {"active_page": "products"})
+    return render(request, "app/products.html", {
+        "active_page": "products",
+    })
 
 
 def keywords(request):
@@ -41,8 +44,13 @@ def keywords(request):
 
 
 def scrape(request):
+    scrape_mode = "automated" if request.GET.get("mode") == "automated" else "manual"
     platforms_with_scrapers = Platform.objects.filter(is_active=True, scraper_key__isnull=False).exclude(scraper_key="")
-    return render(request, "app/scrape.html", {"active_page": "scrape", "platforms": platforms_with_scrapers})
+    return render(request, "app/scrape.html", {
+        "active_page": "scrape",
+        "platforms": platforms_with_scrapers,
+        "scrape_mode": scrape_mode,
+    })
 
 
 def scrape_results(request):
@@ -64,3 +72,11 @@ def product_detail(request, product_id):
 def product_group(request, canonical_id):
     """Product group profile page: all listings sharing one canonical_id."""
     return render(request, "app/product_group.html", {"active_page": "explorer", "canonical_id": canonical_id})
+
+
+def automations(request):
+    return render(request, "app/automations.html", {
+        "active_page": "automations",
+        "platforms": Platform.objects.filter(is_active=True).exclude(scraper_key="").exclude(scraper_key__isnull=True),
+        "automation_count": AutomationProfile.objects.count(),
+    })

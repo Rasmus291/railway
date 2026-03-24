@@ -2,7 +2,35 @@
 {% block title %}Scrape starten – MarketRadar{% endblock %}
 
 {% block content %}
+<style>
+    {% if scrape_mode == 'automated' %}
+    .main-content { max-width: 100%; }
+    {% endif %}
+    .scrape-mode-switch { display:flex; gap:0.6rem; margin:0 0 1.2rem 0; flex-wrap:wrap; }
+    .scrape-mode-tab {
+        display:inline-flex; align-items:center; justify-content:center; padding:0.72rem 1rem; border-radius:999px;
+        text-decoration:none; font-weight:700; border:1px solid #d7e1e8; background:#fff; color:#35526b;
+    }
+    .scrape-mode-tab.active { background:var(--lavita-blue); border-color:var(--lavita-blue); color:#fff; }
+    .scrape-mode-note { color:#667085; font-size:0.88rem; margin-bottom:1rem; }
+</style>
 <h1>Scrape starten</h1>
+
+<div class="scrape-mode-switch">
+    <a href="?mode=manual" class="scrape-mode-tab {% if scrape_mode != 'automated' %}active{% endif %}">Manuell</a>
+    <a href="?mode=automated" class="scrape-mode-tab {% if scrape_mode == 'automated' %}active{% endif %}">Automatisiert</a>
+</div>
+<div class="scrape-mode-note">
+    {% if scrape_mode == 'automated' %}
+    Hier verwaltest du gespeicherte automatische Scrapes und ihre Produktvorschau.
+    {% else %}
+    Hier startest du einzelne manuelle Scrapes und siehst Credit- sowie API-Infos.
+    {% endif %}
+</div>
+
+{% if scrape_mode == 'automated' %}
+    {% include "app/partials/automation_panel.html" with embedded=True %}
+{% else %}
 
 <div class="search-box">
     <h3 style="margin-bottom:0.75rem;color:var(--lavita-blue);">Neuen Scrape-Lauf konfigurieren</h3>
@@ -112,9 +140,11 @@
         <tr><td colspan="2" style="text-align:center;color:#888;">Lade…</td></tr>
     </tbody>
 </table>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
+{% if scrape_mode != 'automated' %}
 <script>
 (function() {
     var platformData = {};
@@ -678,4 +708,5 @@
     });
 })();
 </script>
+{% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    AutomationProfileViewSet,
     PlatformViewSet,
     ProductViewSet,
     ProductSnapshotViewSet,
@@ -38,6 +39,7 @@ from .views import (
 )
 
 router = DefaultRouter()
+router.register(r"automation-profiles", AutomationProfileViewSet, basename="automationprofile")
 router.register(r"platforms", PlatformViewSet, basename="platform")
 router.register(r"products", ProductViewSet, basename="product")
 router.register(r"product-snapshots", ProductSnapshotViewSet, basename="productsnapshot")
